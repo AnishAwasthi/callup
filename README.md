@@ -23,20 +23,58 @@ The example uses **invented data** included in GitHub to check that your setup w
 
 ## Get the real data
 
-Download the [CSV working-data ZIP](https://github.com/AnishAwasthi/callup/releases/download/callup-csv-v1/callup-minimal-csv.zip) (about **14 MB**, or 113 MB unzipped) from the [GitHub Release](https://github.com/AnishAwasthi/callup/releases/tag/callup-csv-v1). It contains the files needed for issues #1–#5.
+**The team data is included in the repository.** Already have a clone? From that project folder, run:
 
-Unzip it to get `callup-csv/`. Copy the contents of its `data/` folder into this project's `data/` folder, or work directly inside `callup-csv/`. Keep the package's README, `manifest.json`, and `reports/cohort_preparation.json` for instructions and checking totals.
+```bash
+git pull --no-rebase origin main
+```
 
-Start with **`data/processed/hitter_seasons.csv`**: 926 rows, one per player and Triple-A season. You can open it in Excel. For pitch analysis, use `data/pitches/aaa_2023.csv` and `aaa_2024.csv`; these are already filtered to actual Triple-A games. Issues #1–#2 should select `in_cohort=True`; issue #3 uses all pitch rows and `data/teams.csv`. Join hitter features using `batter = player_id` and matching `season`. Keep missing measurements and outcomes blank.
+That adds `data/shared/` automatically, including speed, spin, movement, and MLB comparison data. No re-clone, separate download, folder copying, Git LFS, or Parquet setup is needed. The initial data transfer is about **184 MB**. Your existing data folders and generated results are left alone.
 
-The two CSVs in `data/local_sample/` are an **optional five-player practice sample**. Read these CSVs directly; the older `offline_example.py --sample-dir` loader expects the original archive's schema. Run final analyses on the full files.
+Start with **`data/shared/processed/hitter_seasons.csv`**: 926 rows, one per player and Triple-A season. You can open it in Excel.
 
-[Data instructions](docs/data-access.md) cover loading and verification. The original **1.9 GB** archive remains in the [shared Google Drive folder](https://drive.google.com/drive/folders/1WRWRfMqxtrhO1dX38Dc5pqrttF2wyu-W?usp=share_link) for source audits and additional research.
+For pitch analysis, use `data/shared/pitches/aaa_2023.csv.gz` and `aaa_2024.csv.gz`. These are compressed CSVs; Python opens them directly:
+
+```python
+import pandas as pd
+pitches = pd.read_csv("data/shared/pitches/aaa_2024.csv.gz")
+```
+
+The AAA files contain actual Triple-A games. Issues #1/#2 select `in_cohort=True`; park research uses all AAA rows and `data/shared/teams.csv`. MLB 2023–2025 comparison files are in the same pitch folder. Join hitter features using `batter = player_id` and matching `season`. Missing values stay missing.
+
+The CSVs in `data/shared/local_sample/` are an optional five-player practice sample. [Data instructions](docs/data-access.md) describe the fields and checksums. Write generated features and model outputs under ignored `data/processed/`; treat `data/shared/` as read-only. The full original archive remains preserved separately.
+
+## AAA vs. MLB pitch comparison
+
+This analysis compares pitch speed, spin rate, and horizontal and vertical movement between Triple-A and MLB during the 2023 and 2024 seasons.
+
+After completing the setup instructions above, run:
+
+```bash
+python scripts/pitch_comparison.py
+```
+
+The script reads the approved pitch datasets from `data/shared/pitches/` and generates three CSV files:
+
+- `data/processed/pitch_summary_2023_2024.csv`
+- `data/processed/aaa_mlb_pitch_comparison.csv`
+- `data/processed/common_pitch_comparison.csv`
+
+It also generates four graphs:
+
+- `reports/pitch_speed_2023.png`
+- `reports/pitch_speed_2024.png`
+- `reports/pitch_spin_2023.png`
+- `reports/pitch_spin_2024.png`
+
+The CSVs include valid observation counts for each measurement. These counts may differ because some pitches have missing speed, spin, or movement values.
+
+Generated CSVs belong in `data/processed/`, not `data/shared/`. The original shared datasets should remain unchanged.
 
 ## Team work
 
-The five [GitHub issues](https://github.com/AnishAwasthi/callup/issues) cover basic hitting statistics, batted-ball statistics, ballpark research, a first prediction model, and summaries of who plays in MLB the following year.
+The initial five [GitHub issues](https://github.com/AnishAwasthi/callup/issues) cover basic hitting statistics, batted-ball statistics, ballpark research, a first prediction model, and summaries of who plays in MLB the following year.
 
-Build features for **all players in the study**; manually check 3–5 players to verify your calculations. Work on a separate branch and open a pull request for Anish to review. Commit code and notes; keep downloaded data and generated data files out of Git.
+Build features for **all players in the study**; manually check 3–5 players to verify your calculations. Work on a separate branch and open a pull request for Anish to review. Commit code and notes; keep generated data files and new source downloads out of Git. The approved frozen inputs in `data/shared/` are already tracked.
 
 When you need them, [study notes](docs/methodology.md) explain the analysis choices and [column definitions](docs/data-contract.md) explain the prepared table.

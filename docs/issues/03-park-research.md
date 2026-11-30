@@ -4,9 +4,9 @@ Recommend a practical way to account for Triple-A ballpark differences, then try
 
 ## Start
 
-Download [callup-minimal-csv.zip](https://github.com/AnishAwasthi/callup/releases/download/callup-csv-v1/callup-minimal-csv.zip) from the [GitHub Release](https://github.com/AnishAwasthi/callup/releases/tag/callup-csv-v1) and unzip it to get `callup-csv/`.
+From your existing project, run `git pull --no-rebase origin main`. The data arrives automatically in `data/shared/`; no separate download, unzipping, copying, Git LFS, or API setup is needed. Pandas opens `.csv.gz` files directly.
 
-Begin with research; you do not need the dataset yet. For the small prototype, agree on a statistic with Anish and use `data/pitches/aaa_2023.csv`, `data/pitches/aaa_2024.csv`, and `data/teams.csv` inside the unzipped `callup-csv` folder. Use **all pitch rows**, including hitters outside the study cohort; compare park-factor methods and verify historical venue mappings before treating the team metadata as a final venue map. Keep missing measurements and outcomes blank rather than replacing them with zero.
+Begin with research; you do not need the dataset yet. For the small prototype, agree on a statistic with Anish and use `data/shared/pitches/aaa_2023.csv.gz`, `data/shared/pitches/aaa_2024.csv.gz`, and `data/shared/teams.csv` in your project folder. Use **all pitch rows**, including hitters outside the study cohort; compare park-factor methods and verify historical venue mappings before treating the team metadata as a final venue map. Keep missing measurements and outcomes blank rather than replacing them with zero.
 
 ## Work
 
