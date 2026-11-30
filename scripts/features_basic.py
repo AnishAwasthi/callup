@@ -1,149 +1,83 @@
-import pandas as pd
+"""Build basic Triple-A hitting features from the approved shared snapshot."""
 
-# Load the full 2023 and 2024 Triple-A pitch datasets
-pitches_2023 = pd.read_csv("data/shared/pitches/aaa_2023.csv.gz")
-pitches_2024 = pd.read_csv("data/shared/pitches/aaa_2024.csv.gz")
-
-# Combine both seasons into one dataset
-pitches = pd.concat(
-    [pitches_2023, pitches_2024],
-    ignore_index=True
-)
-
-# Keep only pitches from players in our study
-pitches = pitches[pitches["in_cohort"]]
-
-# Show the first five rows
-print(pitches.head())
-
-# Show how many pitches we have
-print("Total pitches:", len(pitches))
-# Exclude incomplete plate appearances
-completed = pitches[
-    pitches["events"].notna()
-    & (pitches["events"] != "truncated_pa")
-].copy()
-
-# Count each completed batting turn only once
-completed = completed.drop_duplicates(
-    subset=["season", "game_pk", "at_bat_number", "batter"]
-)
-
-# Calculate plate appearances for each player-season
-pa_counts = (
-    completed.groupby(["season", "batter"])
-    .size()
-    .reset_index(name="PA")
-)
-
-print(pa_counts.head())
-print("Total completed plate appearances:", pa_counts["PA"].sum())
-# Count strikeouts for each player-season
-strikeouts = (
-    completed.assign(
-        is_strikeout=completed["events"].isin(
-            ["strikeout", "strikeout_double_play"]
-        )
-    )
-    .groupby(["season", "batter"])["is_strikeout"]
-    .sum()
-    .reset_index(name="strikeouts")
-)
-
-# Count walks, including intentional walks
-walks = (
-    completed.assign(
-        is_walk=completed["events"].isin(["walk", "intent_walk"])
-    )
-    .groupby(["season", "batter"])["is_walk"]
-    .sum()
-    .reset_index(name="walks")
-)
-
-# Combine counts with plate appearances
-stats = pa_counts.merge(strikeouts, on=["season", "batter"])
-stats = stats.merge(walks, on=["season", "batter"])
-
-# Calculate rates
-stats["K_rate"] = stats["strikeouts"] / stats["PA"]
-stats["BB_rate"] = stats["walks"] / stats["PA"]
-
-print(stats)
-# Define pitch descriptions that count as swings
-swing_events = [
-    "foul",
-    "hit_into_play",
-    "swinging_strike",
-    "swinging_strike_blocked",
-    "foul_tip",
-    "foul_bunt",
-    "missed_bunt",
-]
-
-# Define swings where the batter made contact
-contact_events = [
-    "foul",
-    "hit_into_play",
-    "foul_tip",
-    "foul_bunt",
-]
-
-# Identify swings and contact
-pitches["is_swing"] = pitches["description"].isin(swing_events)
-pitches["is_contact"] = pitches["description"].isin(contact_events)
-
-# Calculate counts for each player-season
-swing_stats = (
-    pitches.groupby(["season", "batter"])
-    .agg(
-        total_pitches=("description", "count"),
-        swings=("is_swing", "sum"),
-        contacts=("is_contact", "sum"),
-    )
-    .reset_index()
-)
-
-# Combine with the existing statistics
-stats = stats.merge(swing_stats, on=["season", "batter"], how="left")
-
-# Calculate swing rate and contact rate
-stats["swing_rate"] = stats["swings"] / stats["total_pitches"]
-stats["contact_rate"] = stats["contacts"] / stats["swings"].replace(0, float("nan"))
-
-# Display the results
-print(stats.to_string(index=False))
-# Load the study roster
-roster = pd.read_csv(
-    "data/shared/processed/hitter_seasons.csv"
-)
-
-# Match calculated statistics to each player and season
-features = roster.merge(
-    stats,
-    left_on=["player_id", "season"],
-    right_on=["batter", "season"],
-    how="left",
-    validate="one_to_one"
-)
-
-# Check that all study rows are preserved
-assert len(features) == 926
-
-# Show the results
-print("\nTotal player-season rows:", len(features))
-print("Players with calculated statistics:", features["PA"].notna().sum())
-
-print(
-    features[
-        ["name", "season", "PA", "K_rate", "BB_rate",
-         "swing_rate", "contact_rate"]
-    ].head(10).to_string(index=False)
-)
 from pathlib import Path
 
-output_path = Path("data/processed/features_basic.csv")
-output_path.parent.mkdir(parents=True, exist_ok=True)
+import pandas as pd
 
-features.to_csv(output_path, index=False)
+KEYS = ["player_id", "season"]
+PITCH_COLUMNS = [
+    "season", "game_pk", "at_bat_number", "pitch_number", "batter",
+    "description", "events", "in_cohort",
+]
+CONTACT = {"hit_into_play", "foul", "foul_tip", "foul_bunt", "bunt_foul_tip", "foul_pitchout"}
+SWING = CONTACT | {"swinging_strike", "swinging_strike_blocked", "missed_bunt", "swinging_pitchout"}
+NO_PITCH = {"automatic_ball", "automatic_strike"}
+COUNT_COLUMNS = ["pa", "strikeouts", "walks", "n_pitches", "n_swings", "n_contacts"]
+OUTPUT_COLUMNS = [
+    *KEYS, "pa", "k_pct", "bb_pct", "swing_rate", "contact_rate",
+    "n_pitches", "n_swings", "n_contacts", "strikeouts", "walks", "pa_gap",
+]
 
-print("Saved results to:", output_path)
+
+def build_features(roster: pd.DataFrame, pitches: pd.DataFrame) -> pd.DataFrame:
+    """Return one feature row per study player-season."""
+    cohort = pitches.loc[pitches["in_cohort"]].rename(columns={"batter": "player_id"})
+    descriptions = cohort["description"]
+    pitch_counts = (
+        cohort.assign(
+            eligible=descriptions.notna() & ~descriptions.isin(NO_PITCH),
+            swing=descriptions.isin(SWING),
+            contact=descriptions.isin(CONTACT),
+        )
+        .groupby(KEYS)
+        .agg(n_pitches=("eligible", "sum"), n_swings=("swing", "sum"), n_contacts=("contact", "sum"))
+    )
+
+    completed = (
+        cohort.loc[cohort["events"].notna() & cohort["events"].ne("truncated_pa")]
+        .sort_values("pitch_number", kind="stable")
+        .drop_duplicates(["season", "game_pk", "at_bat_number"], keep="last")
+    )
+    pa_counts = (
+        completed.assign(
+            strikeout=completed["events"].isin({"strikeout", "strikeout_double_play"}),
+            walk=completed["events"].isin({"walk", "intent_walk"}),
+        )
+        .groupby(KEYS)
+        .agg(pa=("events", "size"), strikeouts=("strikeout", "sum"), walks=("walk", "sum"))
+        .reindex(pitch_counts.index, fill_value=0)
+    )
+    counts = pitch_counts.join(pa_counts)
+
+    features = roster[[*KEYS, "aaa_pa"]].merge(counts, on=KEYS, how="left", validate="one_to_one")
+    features[COUNT_COLUMNS] = features[COUNT_COLUMNS].astype("Int64")
+    features["pa_gap"] = features["pa"] - features["aaa_pa"]
+    for rate, numerator, denominator in (
+        ("k_pct", "strikeouts", "pa"),
+        ("bb_pct", "walks", "pa"),
+        ("swing_rate", "n_swings", "n_pitches"),
+        ("contact_rate", "n_contacts", "n_swings"),
+    ):
+        features[rate] = features[numerator] / features[denominator].replace(0, pd.NA)
+    return features[OUTPUT_COLUMNS]
+
+
+def main() -> None:
+    shared = Path("data/shared")
+    roster = pd.read_csv(shared / "processed/hitter_seasons.csv", usecols=[*KEYS, "aaa_pa"])
+    pitches = pd.concat(
+        [
+            pd.read_csv(shared / "pitches" / f"aaa_{season}.csv.gz", usecols=PITCH_COLUMNS)
+            for season in sorted(roster["season"].unique())
+        ],
+        ignore_index=True,
+    )
+    features = build_features(roster, pitches)
+    output = Path("data/processed/features_basic.csv")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    features.to_csv(output, index=False)
+    print(f"Saved {len(features)} player-seasons to {output}")
+
+
+if __name__ == "__main__":
+    main()
