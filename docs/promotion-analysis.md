@@ -6,43 +6,34 @@ Of 926 Triple-A player-seasons, 443 (47.84%) have next-season MLB batting appear
 
 ## Reproduce
 
-Install Git and Python 3.13. Start with a clone of the repository and check out **this PR's branch**, since the scripts may not yet be on `main`. Replace `PR_NUMBER` below with the number in this pull request's URL (not the issue number). This checkout method also works for a PR submitted from a fork.
-
-```sh
-git clone https://github.com/AnishAwasthi/callup.git
-cd callup
-git fetch origin pull/PR_NUMBER/head:review-issue-5
-git switch review-issue-5
-```
-
-On macOS/Linux, run from the repository root:
+Clone or update the repository and install Python 3.13. On macOS/Linux, run these commands from the repository root:
 
 ```sh
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-promotion.txt
+python -m pip install -r requirements-lock.txt
 python scripts/promotion_analysis.py
 python -m ruff check .
 python -m pytest
 python scripts/offline_example.py
 ```
 
-On Windows PowerShell, after the same Git checkout:
+On Windows PowerShell, run these commands from the repository root:
 
 ```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements-promotion.txt
+.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .venv\Scripts\python.exe scripts/promotion_analysis.py
 .venv\Scripts\python.exe -m ruff check .
 .venv\Scripts\python.exe -m pytest
 .venv\Scripts\python.exe scripts/offline_example.py
 ```
 
-No separate data download, API key, notebook state or network access is required for the analysis. Git retrieves the frozen inputs; the package installation needs network access. `requirements-promotion.txt` includes the existing locked environment plus pinned Matplotlib dependencies. The script uses a noninteractive plotting backend. If the default font-cache directory is unwritable, set `MPLCONFIGDIR` to a writable temporary directory.
+No separate data download, API key, notebook state or network access is required for the analysis. Git retrieves the frozen inputs; the package installation needs network access. `requirements-lock.txt` includes the pinned plotting dependencies. The script uses a noninteractive plotting backend. If the default font-cache directory is unwritable, set `MPLCONFIGDIR` to a writable temporary directory.
 
 Successful execution writes three CSV tables, four PNG plots and `analysis_metadata.json` under `data/processed/promotion/`, then prints the checked counts. Expect 926 rows, 664 distinct players, 443 participants, 239 eligible rows and 239 preliminary labels. Re-running the same command replaces these generated files. They are ignored by Git and must not be uploaded. Source-count inconsistencies or a mismatched input hash cause an error rather than silently changing the sample.
 
-The scope of this PR is the descriptive participation analysis. Correlation analyses and performance models are reserved for a follow-up PR.
+This report covers descriptive participation. The [exploratory correlation and outcome comparisons](https://github.com/AnishAwasthi/callup/blob/648e3df9d8023011a296e8de9286985464e3545a/promotion-analysis.md#extension-which-triple-a-statistics-relate-to-next-season-mlb-performance) are preserved in the original PR commit for follow-up.
 
 Inputs are `data/shared/processed/hitter_seasons.csv` and `reports/cohort_preparation.json`. The script validates the shared table contract, requires real data, checks all six preparation totals and both seasons, and verifies the input SHA-256 against the shared manifest before writing results. Optional `--input`, `--report`, and `--output` arguments allow alternate locations; the input must still match the frozen snapshot.
 
@@ -114,7 +105,7 @@ Synthetic tests cover repeated people across years, eligible rows without availa
 
 ## Fresh-environment verification
 
-Verified on November 12, 2026 using a separate checkout and a newly created Python 3.13 environment installed solely from `requirements-promotion.txt`. Dependency checks, lint, all 66 tests and the offline example passed. The three generated CSV tables and four PNG plots matched the previous verified outputs byte for byte. GitHub-hosted checks will run after upload; they have not been claimed as passing here.
+Verified on November 12, 2026 using a separate checkout and a newly created Python 3.13 environment installed solely from `requirements-lock.txt`. Dependency checks, lint, all 66 tests and the offline example passed. The three generated CSV tables and four PNG plots matched the previous verified outputs byte for byte. This was a verification of the original analysis revision.
 
 ## Limitations
 
