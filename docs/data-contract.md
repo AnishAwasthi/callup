@@ -70,6 +70,20 @@ File: `features_batted.csv` or `.parquet`. One row for every study player-season
 
 Document the batted-ball definition, percentile interpolation and standard-deviation convention. Convert pitch measurements from text to numeric with conversion errors raised. Deduplicate event keys and explain foul/nonterminal measurements; some upstream measurements may be estimates. Retain all study rows, including rows without measurements, and report missingness by season.
 
+### Combined player features
+
+From the repository root, run:
+
+```bash
+python scripts/combine_features.py --rebuild
+```
+
+This runs both feature builders and writes `data/processed/player_features.csv`. Run without `--rebuild` to join existing feature CSVs. The combined table keeps every roster row in its original order and adds features by `(player_id, season)`. Unavailable features stay blank. Duplicate or unknown keys and conflicting column names cause an error. Official AAA counts such as `aaa_pa` remain separate from observed counts such as `pa`.
+
+The profile can use the combined CSV when it exists and fall back to the shared roster. Import `FEATURE_STAT_GROUPS` from `callup.player_feature_settings` to add hitting rates, batted-ball stats and measurement coverage using the existing display format. The groups use `k_pct` and `bb_pct` for the current rate columns. Keep MLB outcomes in their existing historical section.
+
+The CSV preserves the source outcome fields and split assignments. Model code should use its explicit predictor allowlist, currently `callup.contract.FEATURE_INPUTS`. Generating this table does not approve additional predictors or retrain a model.
+
 ### Park prototype output
 
 File: `park_prototype.csv`. Use unique `(home_team, season)` keys until a venue mapping is validated.
