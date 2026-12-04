@@ -47,14 +47,16 @@ def zone_chart(pitches, zone):
         ],
         columns=["x", "z", "number", "pitch", "result"],
     )
-    x_domain = [
-        min(-1.6, frame.x.min() - 0.15) if len(frame) else -1.6,
-        max(1.6, frame.x.max() + 0.15) if len(frame) else 1.6,
-    ]
-    z_domain = [
-        min(0.5, frame.z.min() - 0.15) if len(frame) else 0.5,
-        max(4.5, frame.z.max() + 0.15) if len(frame) else 4.5,
-    ]
+    # A square plotting area with equal coordinate spans preserves physical
+    # distances. Stretching only the width would turn the zone into a wide box.
+    z_low = min(0, frame.z.min() - 0.2) if len(frame) else 0
+    span = max(
+        5,
+        2 * (frame.x.abs().max() + 0.2) if len(frame) else 5,
+        frame.z.max() + 0.2 - z_low if len(frame) else 5,
+    )
+    x_domain = [-span / 2, span / 2]
+    z_domain = [z_low, z_low + span]
     scale_x = alt.Scale(domain=x_domain, nice=False)
     scale_z = alt.Scale(domain=z_domain, nice=False)
     box = (
@@ -94,7 +96,7 @@ def zone_chart(pitches, zone):
     numbers = base.mark_text(dy=-14, fontSize=12, color="#18334f").encode(text="number:O")
     return (
         (box + takes + misses + contacts + numbers)
-        .properties(height=330)
+        .properties(width=330, height=330)
         .configure_view(stroke=None)
     )
 
@@ -280,7 +282,7 @@ def show_guess_next_pitch(bundle=None):
             st.write("Try another at-bat using the selector above.")
     with right:
         st.subheader("Catcher’s view")
-        st.altair_chart(zone_chart(shown, target), width="stretch")
+        st.altair_chart(zone_chart(shown, target), width="content")
         st.caption("○ Took the pitch · × Missed · ● Made contact. Numbers show pitch order.")
         st.caption(
             "The box uses this hitter’s recorded strike-zone height. Locations include "
