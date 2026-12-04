@@ -8,6 +8,8 @@ The strongest flow is **choose → inspect earlier mix → reveal → continue**
 
 Implemented: three separate states, a visible step label, a remembered fan choice, and an explicit Reveal button. Neither the historical mix nor the actual pitch is shown before the choice. Chart and table data contain only pitches already revealed; hiding a future mark with CSS is insufficient. Tests exercise the transitions, completion, restart, switching attempts, and a small-sample case.
 
+The current set contains nine featured-or-later pitches, requiring 27 guess/reveal/continue actions across all three replays, plus navigation. If fan testing finds the repeated choices tiring, an optional “play out the rest” control is a useful next branch; it should preserve the mandatory evidence step for the featured decision. This is a usability hypothesis, not a measured abandonment result.
+
 Next useful test: give three fans the same replay and ask, before the reveal, what the percentages do and do not mean. Watch for treating historical shares as certainty.
 
 ## 2. Balance the examples so the game does not teach “the obvious answer is always wrong”
