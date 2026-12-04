@@ -24,6 +24,7 @@ from dashboard_analytics import (
 )
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, TEAL, hero, masthead, strip, theme
+from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
 
@@ -489,6 +490,7 @@ PAGES = [
     "Home",
     "Player Rankings",
     "Player Profiles",
+    "MLB Players",
     "Compare Players",
     "Pitch Intelligence",
     "Model & Methodology",
@@ -512,6 +514,7 @@ def navigate(page, player=None):
 
 def home(df, pred):
     hero()
+    st.button("Look up an MLB player", on_click=navigate, args=("MLB Players",))
     roster = df[["name", "player_id"]].drop_duplicates("player_id").sort_values("name")
     options = {f"{r.name} · {r.player_id}": r.player_id for r in roster.itertuples()}
     a, b = st.columns([4, 1], vertical_alignment="bottom")
@@ -603,20 +606,12 @@ def main():
     for key in st.session_state.get("saved_filters", {}):
         if key not in st.session_state:
             st.session_state[key] = st.session_state.saved_filters[key]
-    try:
-        df = cached_data(data_signature())
-    except (OSError, ValueError, pd.errors.ParserError) as e:
-        st.error(f"Cannot load player data: {e}")
-        st.stop()
-    if df.empty:
-        st.warning("No player records available.")
-        st.stop()
     if "site_page" not in st.session_state:
         st.session_state.site_page = "Home"
     page = st.session_state.site_page
     masthead(page)
     # Native buttons avoid hidden navigation, custom JS, and iframe routing.
-    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.25, 1.5, 1.65]), PAGES, strict=False):
+    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.15, 1.25, 1.5, 1.65]), PAGES, strict=False):
         col.button(
             label,
             key=f"nav_{label}",
@@ -625,6 +620,18 @@ def main():
             on_click=navigate,
             args=(label,),
         )
+    if page == "MLB Players":
+        show_mlb_players()
+        st.button("Return to Home", key="footer_home", on_click=navigate, args=("Home",))
+        return
+    try:
+        df = cached_data(data_signature())
+    except (OSError, ValueError, pd.errors.ParserError) as e:
+        st.error(f"Cannot load player data: {e}")
+        st.stop()
+    if df.empty:
+        st.warning("No player records available.")
+        st.stop()
     if not Path(os.getenv("CALLUP_FEATURES_PATH", str(DEFAULT_FEATURES_PATH))).is_file():
         st.warning(
             "Combined features unavailable. Run python scripts/combine_features.py --rebuild for advanced statistics."
