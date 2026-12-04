@@ -24,6 +24,7 @@ from dashboard_analytics import (
 )
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, TEAL, hero, masthead, strip, theme
+from guess_next_pitch import show_guess_next_pitch
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
@@ -493,6 +494,7 @@ PAGES = [
     "MLB Players",
     "Compare Players",
     "Pitch Intelligence",
+    "Guess the Next Pitch",
     "Model & Methodology",
 ]
 
@@ -611,7 +613,7 @@ def main():
     page = st.session_state.site_page
     masthead(page)
     # Native buttons avoid hidden navigation, custom JS, and iframe routing.
-    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.15, 1.25, 1.5, 1.65]), PAGES, strict=False):
+    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.15, 1.25, 1.5, 1.65, 1.65]), PAGES, strict=False):
         col.button(
             label,
             key=f"nav_{label}",
@@ -620,6 +622,9 @@ def main():
             on_click=navigate,
             args=(label,),
         )
+    if page == "Guess the Next Pitch":
+        show_guess_next_pitch()
+        return
     if page == "MLB Players":
         show_mlb_players()
         st.button("Return to Home", key="footer_home", on_click=navigate, args=("Home",))
