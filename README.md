@@ -21,6 +21,17 @@ On Windows, use `py -3.13 -m venv .venv` and `.venv\Scripts\Activate.ps1` instea
 
 The example uses **invented data** included in GitHub to check that your setup works. It is not for baseball analysis.
 
+## Guess the Next Pitch demo
+
+Prepare three real historical at-bats, then open the dashboard:
+
+```bash
+python scripts/build_pitch_replays.py --download
+python -m streamlit run app.py
+```
+
+Select **Guess the Next Pitch**. You guess a pitch family, see the pitcher's earlier count-and-side mix, then reveal the pitch and its location. Downloads and generated replay data stay in ignored folders. [Setup, examples, and methodology](docs/guess-next-pitch.md) explain the demo.
+
 ## Get the real data
 
 **The team data is included in the repository.** Already have a clone? From that project folder, run:

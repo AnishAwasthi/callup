@@ -27,6 +27,7 @@ from dashboard_analytics import (
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, compact_table, masthead, strip, theme
 from dashboard_what_changed import show_what_changed
+from guess_next_pitch import show_guess_next_pitch
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
@@ -358,6 +359,9 @@ def main():
     )
     theme()
     page = masthead(st.session_state.get("workspace", "Players"))
+    if page == "Guess the Next Pitch":
+        show_guess_next_pitch()
+        return
     if page == "MLB Lookup":
         show_mlb_players()
         return

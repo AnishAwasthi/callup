@@ -1,0 +1,32 @@
+[
+  {
+    "game_pk": 824634,
+    "at_bat_number": 38,
+    "pitch_number": 3,
+    "count": [
+      2,
+      0
+    ],
+    "lesson": "A hitter ahead 2–0 can have a reason to look for a fastball without being certain one is coming. Here the pitcher threw a curveball outside the recorded zone, and the hitter took it for a ball."
+  },
+  {
+    "game_pk": 823411,
+    "at_bat_number": 11,
+    "pitch_number": 3,
+    "count": [
+      0,
+      2
+    ],
+    "lesson": "Breaking balls were the most common family in this pitcher’s earlier 0–2 sample against right-handed hitters. This time he did throw a slider, and the hitter fouled it off. Contact does not have to end an at-bat: the count stayed 0–2."
+  },
+  {
+    "game_pk": 824632,
+    "at_bat_number": 31,
+    "pitch_number": 6,
+    "count": [
+      3,
+      2
+    ],
+    "lesson": "A full count does not guarantee a fastball. Fastballs led this earlier sample, but splitters were a substantial alternative. This splitter crossed below the recorded zone, and the hitter swung and missed."
+  }
+]
