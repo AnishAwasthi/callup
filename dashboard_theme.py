@@ -103,19 +103,21 @@ def compact_table(frame):
     st.markdown(f'<table class="cu-table"><tbody>{rows}</tbody></table>', unsafe_allow_html=True)
 
 
+WORKSPACES = (
+    "Players",
+    "MLB Lookup",
+    "Compare",
+    "What Changed?",
+    "Guess the Next Pitch",
+    "Research",
+)
+
+
 def masthead(section):
     brand, nav, credit = st.columns([1.0, 3.2, 1.2], gap="small")
     brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
     with nav:
-        labels = (
-            "Players",
-            "MLB Lookup",
-            "Compare",
-            "What Changed?",
-            "Guess the Next Pitch",
-            "Research",
-        )
-        for col, label in zip(st.columns(len(labels), gap="small"), labels, strict=True):
+        for col, label in zip(st.columns(len(WORKSPACES), gap="small"), WORKSPACES, strict=True):
             col.button(
                 label.upper(),
                 key=f"nav_{label}",

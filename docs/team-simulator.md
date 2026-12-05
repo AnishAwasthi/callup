@@ -1,0 +1,59 @@
+# Dodgers vs. Padres: generated at-bat prototype
+
+## Current direction
+
+The main screen is now a playable **Dodgers lineup against Padres pitching** simulator. It generates pitches and outcomes rather than replaying recorded at-bats. The earlier historical replay and research pages remain accessible from the sidebar.
+
+The player starts at 0–0, chooses Take, Attack zone, Sit fastball, Sit offspeed, or Sit breaking, watches the pitch, and continues until a walk, strikeout, or ball in play ends the at-bat. Next hitter advances through the nine-player Dodgers lineup. Pitcher arsenal is on the left; the next-pitch forecast and an approach's estimated hit/foul/miss chances are on the right. Hovering or focusing a different approach previews its estimated chances before committing.
+
+This is a memory-only prototype. Reloading resets the game. The field's flight animation is illustrative; the endpoints come from sampled historical plate locations. Generated results are not real game results.
+
+## Real team context
+
+The batting order is the Dodgers' [September 23, 2026 lineup](https://www.mlb.com/gameday/padres-vs-dodgers/2026/09/23/823894/final/box): Mookie Betts, Shohei Ohtani, Will Smith, Freddie Freeman, Teoscar Hernández, Kyle Tucker, Andy Pages, Miguel Rojas, and Tommy Edman. Pitchers are Michael King, Robbie Ray, and Nick Pivetta, sourced from the Padres' starters in that September series. Switch hitters' batting side adjusts to the selected pitcher's hand.
+
+Training uses full Statcast exports of Dodgers batting and the three Padres pitchers, regular season only, with game dates strictly before September 1, 2026. The prepared focused dataset contains 25,568 unique pitches and 11,957 eligible located swings. Fresh Dodgers batting records are authoritative on overlap; the same pitch never counts twice. Downloads, source metadata, model artifacts and generated output stay in ignored data folders.
+
+Even these rivals have sparse direct samples. Before the cutoff, King has 36 pitches against Ohtani and 43 against Freeman; some other pairings have none. The screen shows direct pitches and swings separately from the larger hitter and pitcher outcome samples. It does not pretend every matchup has enough head-to-head history.
+
+## What is measured, estimated, and a game rule
+
+**Pitch family:** the earlier count/side/previous-family model, with blending strengths 20/20/40, supplies a probability distribution. Families absent from that pitcher's observed arsenal against the batting side are excluded and probabilities renormalized. The first pitch has no previous-family effect. This is an experimental forecast, not a guarantee or an individually validated pitch-recognition model.
+
+**Specific type forecast:** combine the sequence model’s family probabilities with the count/side-conditioned type shares in the location sampling pools. The headline therefore estimates a specific type, while the bars retain the three family probabilities. This compositional estimate has not been independently calibrated.
+
+**Type, location and speed:** sample a real individual pitch template from the selected pitcher's arsenal. A count-specific sample gets weight `n / (n + 20)`; the rest comes from the broader same-family arsenal against that batting side. Templates are not played in recorded order. Vertical locations are normalized to each record's zone, then illustrated in a common zone. No completed real at-bat is used as the generated answer sequence.
+
+**Swing outcomes:** classify eligible historical swings as miss, foul, caught foul tip, single, double, triple, home run, in-play out, or other non-hit ball in play. Group by actual pitch family and location (middle / edge / outside). The pitcher's outcomes against that batting side and the hitter's outcomes against that throwing hand each blend toward the broader family/location distribution with strength 30; average those two estimates. Bunt attempts are excluded. Direct matchup counts are contextual and do not replace those broader estimates.
+
+**Approach:** a disclosed gameplay rule, because Statcast does not record the pitch a batter expected. Attack zone swings at any generated strike. A family-focused approach swings at that family anywhere in the zone, and at other families only in the middle (inner two-thirds horizontally, middle 60% vertically). Take never swings. Thus a hitter sitting fastball can swing at a middle-zone slider but take an edge slider for a strike. The prototype currently uses idealized zone recognition and does not simulate deceptive early trajectory recognition.
+
+**Calls:** a taken pitch is a strike if its center is inside the illustrated zone, otherwise a ball. This is a simplified game rule, not a prediction of a human umpire's call or a complete ABS implementation.
+
+**Hit chance:** integrate the next-family probabilities, sampled location distribution, approach's swing rule and historical swing-outcome estimates. The displayed percentage is an estimated chance of a hit on the next generated pitch, including possible takes. A correct family guess does not receive an invented hit bonus; a wrong guess does not receive an invented timing penalty. Actual pitch families and locations can have different observed results. These are not measured causal effects of anticipation and are not calibrated probabilities for the user's personal batting ability.
+
+Regular fouls cannot produce strike three. Caught foul tips can. Four balls walk; three strikes end the at-bat. Baserunning, fatigue, HBP, defensive alignments and full inning scoring are outside this prototype. Rare other non-hit balls in play finish the at-bat without fabricating a hit or necessarily declaring the batter out.
+
+## Reproduce and try
+
+From the issue worktree, install the repository's locked dependencies, then:
+
+```bash
+python scripts/prepare_team_simulator.py
+python scripts/build_team_simulator.py
+python -m streamlit run app.py
+```
+
+Preparation downloads the official boxscore/handedness metadata and twelve small full CSV exports (about 6 MB compressed in the development check). It caches them under `data/raw/team_sim/`. The builder writes `data/processed/team-simulator.json`. Its source list records URLs, retrieval timestamps and decompressed CSV checksums. An optional `--include-broader-context` builder flag adds the separate broader pitch-context cache; the default demo is the reproducible, focused two-team dataset.
+
+Main view: `http://127.0.0.1:8510`. Choose a pitcher, start an at-bat and compare approaches. The top-level research navigation has moved off the game canvas into the sidebar. A reusable historical replay remains there.
+
+The UI prototype is in `team_game_prototype.html` / `.py`, beside the existing game renderer. Optional layout comparisons share the same route: `?prototype=1&variant=stadium`, `arcade`, or `broadcast`. A floating switcher and arrow keys change layouts; prototype state is visible in the help area. Default play hides that design switcher. `?seed=42` produces a repeatable random stream for a given sequence of actions. Keep losing layout experiments out of a later production interface.
+
+## Verification and next step
+
+- The Python suite passed 219 tests with one skipped; six new checks cover the frozen training cutoff, lack of next-pitch label leakage, normalized outcome distributions, observed-arsenal constraints, and location regions.
+- A JavaScript state probe played 675 generated at-bats across all three pitchers, all nine hitters and all five approaches. It also checked normal two-strike fouls, strike three, ball four, and middle-versus-edge behavior for a non-preferred family. This verifies mechanics, not statistical calibration or player enjoyment.
+- Streamlit's harness loads the new main route and the retained historical replay without exceptions. JavaScript syntax and the SVG field render were checked. Browser automation remained unavailable, so full browser/mobile presentation and animation feel still need the user's play-through.
+
+The next decision is whether the approach feels right: Attack zone versus sitting on a family should change which pitches the hitter offers at. If the intended mechanic instead needs pitch deception or a true late-recognition penalty, that requires an explicit simulation assumption or a separately validated model; the current data cannot identify what the batter expected.

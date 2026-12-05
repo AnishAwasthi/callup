@@ -25,11 +25,12 @@ from dashboard_analytics import (
     load_data,
 )
 from dashboard_predictions import prediction_data, show_predictions
-from dashboard_theme import COLORS, compact_table, masthead, strip, theme
+from dashboard_theme import COLORS, WORKSPACES, compact_table, masthead, strip, theme
 from dashboard_what_changed import show_what_changed
 from guess_next_pitch import show_guess_next_pitch
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
+from team_game_prototype import show_team_game
 
 BASIC = ["aaa_pa", "aaa_ab", "aaa_hits", "batting_avg", "aaa_hr", "aaa_bb", "aaa_k"]
 ADVANCED = [
@@ -353,13 +354,43 @@ def compare(df, pred):
             st.caption("No matching model estimates.")
 
 
+def go_to(workspace):
+    st.session_state.workspace = workspace
+
+
+def show_game_screen():
+    """The generated game keeps its own dark styling; other workspaces stay in the sidebar."""
+    st.markdown(
+        """<style>.stApp,[data-testid=stHeader]{background:#0b101b}
+    .block-container{max-width:1480px;padding:.35rem .6rem 0}
+    [data-testid=stSidebar]{background:#141e2c;color:#eef4fc}
+    [data-testid=stSidebar] p,[data-testid=stSidebar] label,[data-testid=stSidebar] h1{color:#c8d5e6}
+    [data-testid=stSidebar] button{background:#1d2b3e;color:#edf4ff;border-color:#3b5269}
+    [data-testid=stSidebarCollapsedControl] button{color:#c8d5e6}</style>""",
+        unsafe_allow_html=True,
+    )
+    with st.sidebar:
+        st.title("CallUp")
+        st.caption("The game is the main screen. Research pages are kept here.")
+        for label in WORKSPACES:
+            if label != "Guess the Next Pitch":
+                st.button(label, key=f"info_{label}", on_click=go_to, args=(label,))
+        st.button(
+            "Historical replay", key="info_historical", on_click=go_to, args=("Historical replay",)
+        )
+    show_team_game()
+
+
 def main():
     st.set_page_config(
         page_title="CallUp | Baseball analytics", layout="wide", initial_sidebar_state="collapsed"
     )
+    if st.session_state.get("workspace") == "Guess the Next Pitch":
+        show_game_screen()
+        return
     theme()
     page = masthead(st.session_state.get("workspace", "Players"))
-    if page == "Guess the Next Pitch":
+    if page == "Historical replay":
         show_guess_next_pitch()
         return
     if page == "MLB Lookup":
