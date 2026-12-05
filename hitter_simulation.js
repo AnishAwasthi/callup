@@ -42,6 +42,32 @@ const HitterSimulation = (() => {
     else terminal='in_play_out';
     return {balls,strikes,terminal};
   }
+  const defaultPlan=()=>({target:'any',minFamily:.55,minStrike:0,takeFirst:false,seePitches:0,protectTwoStrikes:true,fallback:'swing'});
+  function settings(plan,count){return {...defaultPlan(),...(plan?.base||plan||{}),...(plan?.byCount?.[`${count.balls}-${count.strikes}`]||{})};}
+  function forecastBeforePitch(data,pitcher,batter,count){
+    const side=batter.side==='S'?(pitcher.hand==='R'?'L':'R'):batter.side;
+    const prefix=`${pitcher.id}|${side}`,context=data.contexts[`${prefix}|${count.balls}|${count.strikes}|${count.previous||'none'}`];
+    let strike=0;
+    for(const family of data.families){const p=context.probabilities[family]||0;if(!p)continue;
+      const specific=data.locations[`${prefix}|${count.balls}|${count.strikes}|${family}`]||[],broad=data.locations[`${prefix}|${family}`]||[];
+      const w=specific.length/(specific.length+20);
+      for(const [pool,weight] of [[specific,w],[broad,1-w]])if(pool.length)strike+=p*weight*pool.filter(x=>x[4]!=='outside').length/pool.length;
+    }
+    return {strike,context};
+  }
+  function chooseAction(data,pitcher,batter,count,seen,plan){
+    if(typeof plan==='string')return {action:plan,reason:'Fixed approach'};
+    const cfg=settings(plan,count),f=forecastBeforePitch(data,pitcher,batter,count);
+    if(cfg.protectTwoStrikes&&count.strikes===2)return {action:'swing',reason:'Two-strike protection',strikeProbability:f.strike};
+    if((cfg.takeFirst&&seen===0)||seen<Number(cfg.seePitches))return {action:'take',reason:'Wait for pitches',strikeProbability:f.strike};
+    if(f.strike<Number(cfg.minStrike))return {action:'take',reason:'Strike probability below threshold',strikeProbability:f.strike};
+    if(cfg.target==='any')return {action:'swing',reason:'Attack zone',strikeProbability:f.strike};
+    const family=cfg.target==='auto'?data.families.slice().sort((a,b)=>f.context.probabilities[b]-f.context.probabilities[a])[0]:cfg.target;
+    const probability=f.context.probabilities[family]||0;
+    return {action:probability>=Number(cfg.minFamily)?family:cfg.fallback,
+      reason:probability>=Number(cfg.minFamily)?'Hunt selected family':'Family probability below threshold',
+      strikeProbability:f.strike,family,familyProbability:probability};
+  }
   function simulate(data,{pitcherId,tendencies,innings=1,seed=42,startBatter=0}) {
     if(!Number.isInteger(innings)||innings<1||innings>9)throw new Error('Choose 1–9 offensive innings.');
     const pitcher=data.pitchers.find(p=>p.id===pitcherId);if(!pitcher)throw new Error('Unknown pitcher.');
@@ -49,11 +75,12 @@ const HitterSimulation = (() => {
     const pitchRandom=rng(seed),outcomeRandom=rng(seed^0x9e3779b9);
     while(!game.gameFinished){
       if(game.records.length>=2000)throw new Error('Simulation limit reached before all innings completed.');
-      const batter=data.lineup[game.batter],action=tendencies[batter.id]||'swing',count={balls:0,strikes:0,previous:null},pitches=[];
+      const batter=data.lineup[game.batter],plan=tendencies[batter.id]||defaultPlan(),count={balls:0,strikes:0,previous:null},pitches=[];
       let step;
       do {
         if(pitches.length>=300)throw new Error('Plate appearance exceeded the simulation limit.');
-        const pitch=draw(data,pitcher,batter,count,action,pitchRandom,outcomeRandom);Object.assign(pitch,{ballsBefore:count.balls,strikesBefore:count.strikes,previousBefore:count.previous});pitches.push(pitch);
+        const decision=chooseAction(data,pitcher,batter,count,pitches.length,plan);
+        const pitch=draw(data,pitcher,batter,count,decision.action,pitchRandom,outcomeRandom);pitch.decision=decision;Object.assign(pitch,{ballsBefore:count.balls,strikesBefore:count.strikes,previousBefore:count.previous});pitches.push(pitch);
         step=transition(count,pitch.result);Object.assign(count,step,{previous:pitch.family});
       }while(!step.terminal);
       const last=pitches.at(-1),result=step.terminal==='hit'?last.result:step.terminal;
@@ -70,6 +97,6 @@ const HitterSimulation = (() => {
     const se=Math.sqrt(variance/scores.length);
     return {mean,simulations:scores.length,lower:Math.max(0,mean-1.96*se),upper:mean+1.96*se};
   }
-  return {rng,attacks,advanceBases,applyTerminal,draw,transition,simulate,expectation};
+  return {rng,attacks,advanceBases,applyTerminal,draw,transition,simulate,expectation,defaultPlan,settings,forecastBeforePitch,chooseAction};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=HitterSimulation;

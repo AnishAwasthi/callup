@@ -39,3 +39,25 @@ test('run expectancy summary distinguishes a Monte Carlo mean from a single scor
  const e=S.expectation([0,2,4]);assert.equal(e.mean,2);assert.equal(e.simulations,3);assert.ok(e.lower<=2&&e.upper>=2);
  assert.equal(S.expectation([]),null);
 });
+test('probability gates use pre-pitch information and count overrides',()=>{
+ const d=data(),p=d.pitchers[0],h=d.lineup[0],count={balls:0,strikes:0,previous:null};
+ d.locations['1|R|Fastball'].push([2,.5,95,'FF','outside']);
+ assert.equal(S.forecastBeforePitch(d,p,h,count).strike,.5);
+ assert.equal(S.chooseAction(d,p,h,count,0,{minStrike:.6}).action,'take');
+ assert.equal(S.chooseAction(d,p,h,count,0,{target:'Fastball',minFamily:1}).action,'Fastball');
+ assert.equal(S.chooseAction(d,p,h,count,0,{target:'Offspeed',minFamily:.5,fallback:'take'}).action,'take');
+ assert.equal(S.chooseAction(d,p,h,count,0,{takeFirst:true}).action,'take');
+ assert.equal(S.chooseAction(d,p,h,{...count,strikes:2},0,{takeFirst:true,minStrike:1}).action,'swing');
+ assert.equal(S.chooseAction(d,p,h,count,0,{base:{target:'any'},byCount:{'0-0':{takeFirst:true}}}).action,'take');
+ // With no pitch outcome data at all the decision is still available.
+ delete d.matchups;delete d.outcomes;
+ assert.equal(S.chooseAction(d,p,h,count,2,{seePitches:3}).action,'take');
+});
+test('waiting changes actual pitches per PA without inventing an outcome bonus',()=>{
+ const d=data(),balanced=S.simulate(d,{pitcherId:1,tendencies:{},innings:1,seed:7});
+ const wait=Object.fromEntries(d.lineup.map(h=>[h.id,{takeFirst:true}]));
+ const patient=S.simulate(d,{pitcherId:1,tendencies:wait,innings:1,seed:7});
+ assert.equal(balanced.records.reduce((n,r)=>n+r.pitches.length,0),3);
+ assert.equal(patient.records.reduce((n,r)=>n+r.pitches.length,0),6);
+ assert.equal(patient.runs,balanced.runs);
+});
