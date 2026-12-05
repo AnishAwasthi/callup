@@ -1,6 +1,6 @@
-/* In-memory DOM probe: checks game state/control wiring, not browser layout. */
+/* Actual HTML/events; jsdom does not verify browser layout. */
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import fs from 'node:fs';import vm from 'node:vm';import {webcrypto} from 'node:crypto';
+import fs from 'node:fs';import {JSDOM,VirtualConsole} from 'jsdom';
 const root=new URL('../',import.meta.url),read=name=>fs.readFileSync(new URL(name,root),'utf8');
 function fixture(){
  const lineup=Array.from({length:9},(_,i)=>({id:i+2,name:`Test hitter ${i+1}`,side:'R',position:'DH'}));
@@ -9,30 +9,32 @@ function fixture(){
  for(const h of lineup){for(const zone of ['heart','edge','outside'])d.matchups[`1|${h.id}|Fastball|${zone}`]={probabilities:[0,0,0,0,0,0,0,1,0]};d.direct_matchups[`1|${h.id}`]={pitches:10,swings:5,hitter_history_swings:50,pitcher_history_swings:60};}
  return d;
 }
-function game(){
- const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{value:id==='pitcher'?'1':id==='inningsSelect'?'1':'',innerHTML:'',textContent:'',hidden:false,dataset:{},classList:{add(){},remove(){}},setAttribute(){},getBoundingClientRect(){return{};},scrollIntoView(){},focus(){},click(){}});return elements.get(id);}
- let clock=0;const context=vm.createContext({console,crypto:webcrypto,document:{getElementById:el,body:{dataset:{}},activeElement:{tagName:'BODY'},addEventListener(){}},matchMedia:()=>({matches:true}),requestAnimationFrame:cb=>setImmediate(()=>cb(clock+=1000)),setTimeout:cb=>setImmediate(cb)});
- let script=read('team_game_prototype.html').match(/<script>([\s\S]*?)<\/script>/)[1];
- script=script.replace('__REVIEW_LOGIC__',read('hitter_review.js')).replace('__SIM_LOGIC__',read('hitter_simulation.js')).replace('__TEAM_DATA__',JSON.stringify(fixture())).replace('__TEAM_CONFIG__',JSON.stringify({seed:42,prototype:false}));
- vm.runInContext(script,context);return {context,el,run:code=>vm.runInContext(code,context)};
-}
-test('plan simulation completes innings and displays the repeated-run estimate',async()=>{
- const g=game();g.el('inningsSelect').value='3';g.run('resetGame()');
- await g.run('simulateLineup()');
- assert.equal(g.run('state.gameFinished'),true);assert.equal(g.run('state.records.length'),9);
- assert.equal(g.run('state.expectation.simulations'),200);assert.equal(g.run('state.expectation.mean'),0);
- assert.equal(g.run('state.inningOuts'),3);assert.equal(g.el('review').hidden,false);
- assert.match(g.el('expectedRuns').textContent,/200 repeats/);assert.match(g.el('reviewRows').innerHTML,/Test hitter 9/);
-});
-test('manual play uses the same inning completion and completed-PA review',async()=>{
- const g=game();g.run('startAtBat()');
- for(let i=0;i<3;i++){await g.run("play('swing')");if(i<2)g.run('nextHitter()');}
- assert.equal(g.run('state.gameFinished'),true);assert.equal(g.run('state.completed'),3);
- assert.equal(g.run('HitterReview.build(state.records,DATA.lineup).totals.pitchesPerPA'),1);
- g.run('startAtBat()');assert.equal(g.run('state.active'),false);
-});
-test('new game cancels a pending batch and clears old scores without deleting the plan',async()=>{
- const g=game();g.run("setTendency(2,'take')");const pending=g.run('simulateLineup()');g.run('resetGame()');await pending;
- assert.equal(g.run('state.records.length'),0);assert.equal(g.run('state.gameFinished'),false);
- assert.equal(g.run('tendencies[2]'),'take');
-});
+
+function game(mode){let html=read(mode==='pitch'?'pitch_game.html':'auto_sim.html');
+for(const [k,v] of Object.entries({__SIM_LOGIC__:read('hitter_simulation.js'),__REVIEW_LOGIC__:read('hitter_review.js'),__TEAM_DATA__:JSON.stringify(fixture()),__TEAM_CONFIG__:JSON.stringify({seed:42,prototype:false})}))html=html.replace(k,()=>v);
+const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e));
+const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.matchMedia=()=>({matches:true});w.HTMLElement.prototype.scrollIntoView=function(){};}});
+return {w:dom.window,el:id=>dom.window.document.getElementById(id),errors};}
+async function waitFor(fn){const end=Date.now()+10000;while(!fn()){if(Date.now()>end)throw new Error('UI timeout');await new Promise(r=>setTimeout(r,10));}}
+test('manual buttons start, take, swing and advance hitters',async()=>{const g=game('pitch');try{
+assert.equal(g.el('minStrike'),null);assert.equal(g.el('runButton'),null);
+assert.equal(g.w.document.querySelectorAll('#actions button:enabled').length,0);
+g.el('startButton').click();assert.equal(g.w.document.querySelectorAll('#actions button:enabled').length,5);
+g.w.document.querySelector('#actions button').click();await waitFor(()=>g.el('pitchLog').children.length===1);assert.match(g.el('count').textContent,/0–1/);
+g.w.document.querySelectorAll('#actions button')[1].click();await waitFor(()=>g.el('count').textContent==='END');
+g.el('startButton').click();assert.match(g.el('batterName').textContent,/Test hitter 2/);assert.deepEqual(g.errors,[]);
+}finally{g.w.close();}});
+test('auto controls edit count-specific plans and complete nine innings with comparison',async()=>{const g=game('auto');try{
+assert.equal(g.el('actions'),null);assert.equal(g.el('startButton'),null);
+g.el('takeFirst').click();assert.equal(g.el('decision').textContent,'Take');
+g.el('editCount').value='0-2';g.el('editCount').dispatchEvent(new g.w.Event('change'));
+g.el('protect').click();g.el('minStrike').value='100';g.el('minStrike').dispatchEvent(new g.w.Event('input'));
+assert.match(g.el('overrideNote').textContent,/explicit 0-2/);
+g.el('runButton').click();assert.equal(g.el('runButton').disabled,true);await waitFor(()=>g.el('status').textContent.startsWith('Complete.'));
+assert.match(g.el('resultSettings').textContent,/9 offensive innings/);assert.match(g.el('stats').textContent,/27Completed PA/);
+assert.equal(g.el('resultRows').children.length,9);assert.match(g.el('expected').textContent,/200 repeats/);assert.match(g.el('comparison').textContent,/Balanced baseline/);assert.deepEqual(g.errors,[]);
+}finally{g.w.close();}});
+test('cancel unlocks controls and a subsequent run works',async()=>{const g=game('auto');try{
+g.el('runButton').click();g.el('cancelButton').click();await new Promise(r=>setTimeout(r,30));assert.equal(g.el('runButton').disabled,false);assert.match(g.el('status').textContent,/cancelled/);
+g.el('runButton').click();await waitFor(()=>g.el('status').textContent.startsWith('Complete.'));assert.deepEqual(g.errors,[]);
+}finally{g.w.close();}});
