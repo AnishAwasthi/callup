@@ -27,6 +27,7 @@ from dashboard_theme import COLORS, TEAL, hero, masthead, strip, theme
 from guess_next_pitch import show_guess_next_pitch
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
+from team_game_prototype import show_team_game
 
 
 @st.cache_data(show_spinner=False)
@@ -604,12 +605,28 @@ def main():
         layout="wide",
         initial_sidebar_state="collapsed",
     )
+    if "site_page" not in st.session_state:
+        st.session_state.site_page = "Guess the Next Pitch"
+    if st.session_state.site_page == "Guess the Next Pitch":
+        st.markdown("""<style>.stApp,[data-testid=stHeader]{background:#0b101b}
+        .block-container{max-width:1480px;padding:.35rem .6rem 0}
+        [data-testid=stSidebar]{background:#141e2c;color:#eef4fc}
+        [data-testid=stSidebar] p,[data-testid=stSidebar] label,[data-testid=stSidebar] h1{color:#c8d5e6}
+        [data-testid=stSidebar] button{background:#1d2b3e;color:#edf4ff;border-color:#3b5269}
+        [data-testid=stSidebarCollapsedControl] button{color:#c8d5e6}</style>""", unsafe_allow_html=True)
+        with st.sidebar:
+            st.title("CallUp")
+            st.caption("The game is the main screen. Research pages are kept here.")
+            for label in PAGES:
+                if label != "Guess the Next Pitch":
+                    st.button(label, key=f"info_{label}", on_click=navigate, args=(label,))
+            st.button("Historical replay", key="info_historical", on_click=navigate, args=("Historical replay",))
+        show_team_game()
+        return
     theme()
     for key in st.session_state.get("saved_filters", {}):
         if key not in st.session_state:
             st.session_state[key] = st.session_state.saved_filters[key]
-    if "site_page" not in st.session_state:
-        st.session_state.site_page = "Home"
     page = st.session_state.site_page
     masthead(page)
     # Native buttons avoid hidden navigation, custom JS, and iframe routing.
@@ -622,7 +639,7 @@ def main():
             on_click=navigate,
             args=(label,),
         )
-    if page == "Guess the Next Pitch":
+    if page == "Historical replay":
         show_guess_next_pitch()
         return
     if page == "MLB Players":

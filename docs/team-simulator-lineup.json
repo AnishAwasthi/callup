@@ -1,0 +1,18 @@
+{
+  "lineup_game": 823894,
+  "lineup_date": "2026-09-23",
+  "batting_team": "Los Angeles Dodgers",
+  "pitching_team": "San Diego Padres",
+  "training_cutoff_exclusive": "2026-09-01",
+  "pitchers": [
+    650633,
+    592662,
+    601713
+  ],
+  "source_games": [
+    823897,
+    823894,
+    823895
+  ],
+  "lineup_url": "https://www.mlb.com/gameday/padres-vs-dodgers/2026/09/23/823894/final/box"
+}

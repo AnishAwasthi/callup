@@ -1,5 +1,7 @@
 # Guess the Next Pitch — issue #20
 
+The main demo has evolved into a [generated Dodgers–Padres simulator](team-simulator.md). This page records the earlier historical replay, retained in the information sidebar.
+
 The demo adds a **Guess the Next Pitch** destination to the existing Streamlit dashboard. A fan sees the pre-pitch count and earlier pitches, chooses fastball / breaking ball / offspeed, reads the pitcher's earlier count-and-side frequencies, then reveals the actual pitch, location and take/miss/contact result. They can continue through the at-bat, switch between three replays, or restart.
 
 ## Run it from a fresh checkout

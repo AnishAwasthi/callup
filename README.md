@@ -21,7 +21,17 @@ On Windows, use `py -3.13 -m venv .venv` and `.venv\Scripts\Activate.ps1` instea
 
 The example uses **invented data** included in GitHub to check that your setup works. It is not for baseball analysis.
 
-## Guess the Next Pitch demo
+## Play the Dodgers–Padres simulator
+
+```bash
+python scripts/prepare_team_simulator.py
+python scripts/build_team_simulator.py
+python -m streamlit run app.py
+```
+
+The game is the main screen. Work through a real Dodgers lineup against Padres pitching with Take, Attack zone, and pitch-family approaches. Each pitch is generated from earlier tendencies; hit/foul/miss chances use observed hitter and pitcher outcomes. [Rules, data, and prototype notes](docs/team-simulator.md) distinguish measured statistics from gameplay assumptions. Research pages and the earlier replay remain in the sidebar.
+
+## Historical at-bat replay (research)
 
 Prepare three real historical at-bats, then open the dashboard:
 
