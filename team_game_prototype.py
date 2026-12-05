@@ -38,6 +38,8 @@ def show_team_game():
     template = (ROOT / "team_game_prototype.html").read_text()
     # Prevent source strings from terminating the script element.
     payload = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    template = template.replace("__SIM_LOGIC__", (ROOT / "hitter_simulation.js").read_text())
+    template = template.replace("__REVIEW_LOGIC__", (ROOT / "hitter_review.js").read_text())
     template = template.replace("__TEAM_DATA__", payload).replace(
         "__TEAM_CONFIG__", json.dumps(config)
     )
