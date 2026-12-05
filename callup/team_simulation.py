@@ -1,0 +1,227 @@
+"""Data preparation for a generated Dodgers–Padres at-bat prototype.
+
+Approach selection is a disclosed game rule. Outcome probabilities are estimates
+from observed swings, not measurements of a hitter's anticipation or the user.
+"""
+
+import numpy as np
+
+from callup.replay import CHOICES, FAMILIES, KEY
+from callup.sequence_forecast import fit_sequence_model, forecast
+
+OUTCOMES = [
+    "miss",
+    "foul",
+    "foul_tip",
+    "single",
+    "double",
+    "triple",
+    "home_run",
+    "in_play_out",
+    "other_in_play",
+]
+HALF_PLATE = 17 / 24
+
+
+def location_zone(x, z):
+    if abs(x) > HALF_PLATE or z < 0 or z > 1:
+        return "outside"
+    if abs(x) <= HALF_PLATE * 2 / 3 and 0.2 <= z <= 0.8:
+        return "heart"
+    return "edge"
+
+
+def swing_result(row):
+    if row.description in {"swinging_strike", "swinging_strike_blocked"}:
+        return "miss"
+    if row.description == "foul_tip":
+        return "foul_tip"
+    if row.description in {"foul", "foul_pitchout"}:
+        return "foul"
+    if row.description == "hit_into_play":
+        if row.events in {"single", "double", "triple", "home_run"}:
+            return row.events
+        if row.events in {
+            "field_out",
+            "grounded_into_double_play",
+            "double_play",
+            "triple_play",
+            "sac_fly",
+            "sac_fly_double_play",
+        }:
+            return "in_play_out"
+        return "other_in_play"
+    return None
+
+
+def _groups(frame, keys):
+    result = {}
+    for values, part in frame.groupby(keys):
+        result[
+            "|".join(
+                str(int(x)) if isinstance(x, (int, float, np.number)) else str(x) for x in values
+            )
+        ] = np.array([part.result.eq(c).sum() for c in OUTCOMES], dtype=float)
+    return result
+
+
+def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
+    frame = (
+        history.loc[history.game_type.eq("R") & history.game_date.lt(cutoff)]
+        .drop_duplicates(KEY)
+        .copy()
+    )
+    frame["family"] = frame.pitch_type.map(FAMILIES)
+    frame = frame.loc[frame.family.notna()]
+    sequence_model = fit_sequence_model(frame, cutoff)
+    valid = np.isfinite(
+        frame[["plate_x", "plate_z", "sz_bot", "sz_top"]].to_numpy(dtype=float)
+    ).all(axis=1) & frame.sz_top.gt(frame.sz_bot)
+    located = frame.loc[valid].copy()
+    located["z"] = (located.plate_z - located.sz_bot) / (located.sz_top - located.sz_bot)
+    located["zone"] = [location_zone(x, z) for x, z in zip(located.plate_x, located.z, strict=True)]
+    located["result"] = located.apply(swing_result, axis=1)
+    swings = located.loc[located.result.notna()]
+    global_groups = _groups(swings, ["family", "zone"])
+    pitcher_groups = _groups(swings, ["pitcher", "stand", "family", "zone"])
+    hitter_groups = _groups(swings, ["batter", "p_throws", "family", "zone"])
+    direct_groups = _groups(swings, ["pitcher", "batter", "family", "zone"])
+    fallback = np.array([swings.result.eq(c).sum() for c in OUTCOMES], dtype=float)
+    fallback /= fallback.sum()
+    contexts, locations, matchup_models, usage, matchup_totals = {}, {}, {}, {}, {}
+    for pitcher in pitchers:
+        pid = pitcher["id"]
+        for side in ["R", "L"]:
+            arsenal = located.loc[located.pitcher.eq(pid) & located.stand.eq(side)]
+            family_counts = arsenal.family.value_counts()
+            usage[f"{pid}|{side}"] = {
+                "n": len(arsenal),
+                "types": [
+                    {"code": str(c), "n": int(n)}
+                    for c, n in arsenal.pitch_type.value_counts().items()
+                ],
+            }
+            for family in CHOICES:
+                pool = arsenal.loc[arsenal.family.eq(family)]
+                locations[f"{pid}|{side}|{family}"] = [
+                    [
+                        round(float(r.plate_x), 4),
+                        round(float(r.z), 4),
+                        round(float(r.release_speed), 1) if np.isfinite(r.release_speed) else None,
+                        str(r.pitch_type),
+                        str(r.zone),
+                    ]
+                    for r in pool.itertuples()
+                ]
+                for balls in range(4):
+                    for strikes in range(3):
+                        part = pool.loc[pool.balls.eq(balls) & pool.strikes.eq(strikes)]
+                        locations[f"{pid}|{side}|{balls}|{strikes}|{family}"] = [
+                            [
+                                round(float(r.plate_x), 4),
+                                round(float(r.z), 4),
+                                round(float(r.release_speed), 1)
+                                if np.isfinite(r.release_speed)
+                                else None,
+                                str(r.pitch_type),
+                                str(r.zone),
+                            ]
+                            for r in part.itertuples()
+                        ]
+            for balls in range(4):
+                for strikes in range(3):
+                    for previous in [None, *CHOICES]:
+                        p = forecast(
+                            sequence_model,
+                            {
+                                "pitcher": pid,
+                                "stand": side,
+                                "balls": balls,
+                                "strikes": strikes,
+                                "game_date": cutoff,
+                            },
+                            previous,
+                        )
+                        values = np.array(
+                            [
+                                p["probabilities"][c] if family_counts.get(c, 0) else 0
+                                for c in CHOICES
+                            ]
+                        )
+                        if values.sum() == 0:
+                            raise ValueError(
+                                f"No located arsenal for {pitcher['name']} against side {side}."
+                            )
+                        p["probabilities"] = dict(
+                            zip(CHOICES, (values / values.sum()).tolist(), strict=True)
+                        )
+                        contexts[f"{pid}|{side}|{balls}|{strikes}|{previous or 'none'}"] = p
+        for batter in lineup:
+            bid = batter["id"]
+            side = (
+                batter["side"]
+                if batter["side"] != "S"
+                else ("L" if pitcher["hand"] == "R" else "R")
+            )
+            direct = frame.loc[frame.pitcher.eq(pid) & frame.batter.eq(bid)]
+            matchup_totals[f"{pid}|{bid}"] = {
+                "pitches": len(direct),
+                "swings": int(
+                    direct.description.isin(
+                        {
+                            "swinging_strike",
+                            "swinging_strike_blocked",
+                            "foul",
+                            "foul_tip",
+                            "hit_into_play",
+                        }
+                    ).sum()
+                ),
+            }
+            matchup_totals[f"{pid}|{bid}"]["hitter_history_swings"] = int(
+                (swings.batter.eq(bid) & swings.p_throws.eq(pitcher["hand"])).sum()
+            )
+            matchup_totals[f"{pid}|{bid}"]["pitcher_history_swings"] = int(
+                (swings.pitcher.eq(pid) & swings.stand.eq(side)).sum()
+            )
+            for family in CHOICES:
+                for zone in ["heart", "edge", "outside"]:
+                    global_counts = global_groups.get(f"{family}|{zone}", fallback)
+                    prior = global_counts / global_counts.sum()
+                    pc = pitcher_groups.get(
+                        f"{pid}|{side}|{family}|{zone}", np.zeros(len(OUTCOMES))
+                    )
+                    hc = hitter_groups.get(
+                        f"{bid}|{pitcher['hand']}|{family}|{zone}", np.zeros(len(OUTCOMES))
+                    )
+                    dc = direct_groups.get(f"{pid}|{bid}|{family}|{zone}", np.zeros(len(OUTCOMES)))
+                    pp = (pc + 30 * prior) / (pc.sum() + 30)
+                    hp = (hc + 30 * prior) / (hc.sum() + 30)
+                    combined = (pp + hp) / 2
+                    matchup_models[f"{pid}|{bid}|{family}|{zone}"] = {
+                        "probabilities": combined.tolist(),
+                        "pitcher_swings": int(pc.sum()),
+                        "hitter_swings": int(hc.sum()),
+                        "direct_swings": int(dc.sum()),
+                        "pitcher_hits": int(pc[3:7].sum()),
+                        "hitter_hits": int(hc[3:7].sum()),
+                    }
+    return {
+        "title": "Dodgers vs. Padres",
+        "lineup": lineup,
+        "pitchers": pitchers,
+        "families": list(CHOICES),
+        "outcomes": OUTCOMES,
+        "contexts": contexts,
+        "locations": locations,
+        "matchups": matchup_models,
+        "usage": usage,
+        "direct_matchups": matchup_totals,
+        "model": {
+            "cutoff": cutoff,
+            "last_game": sequence_model["last_game"],
+            "pitches": sequence_model["training_pitches"],
+            "swings": len(swings),
+            "status": "Experimental estimates; observed swing outcomes with broader fallback",
+        },
+    }

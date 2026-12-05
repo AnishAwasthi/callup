@@ -21,6 +21,27 @@ On Windows, use `py -3.13 -m venv .venv` and `.venv\Scripts\Activate.ps1` instea
 
 The example uses **invented data** included in GitHub to check that your setup works. It is not for baseball analysis.
 
+## Play the Dodgers–Padres simulator
+
+```bash
+python scripts/prepare_team_simulator.py
+python scripts/build_team_simulator.py
+python -m streamlit run app.py
+```
+
+The game is the main screen. Work through a real Dodgers lineup against Padres pitching with Take, Attack zone, and pitch-family approaches. Use the Pitch-by-pitch tab for manual play. In the separate Auto-sim tab, set each hitter’s probability thresholds, family target, first-pitch/waiting rules and two-strike protection, with optional count-specific overrides. Simulate 1, 3, or 9 offensive innings and compare with balanced defaults. The review shows pitches/PA, hits, walks, strikeouts, misses, runs and a 200-repeat expected-runs estimate. Fixed baserunner rules are disclosed; this is not a full opposing-team game. Each pitch is generated from earlier tendencies; hit/foul/miss chances use observed hitter and pitcher outcomes. [Rules, data, and prototype notes](docs/team-simulator.md) distinguish measured statistics from gameplay assumptions. Research pages and the earlier replay remain in the sidebar.
+
+## Historical at-bat replay (research)
+
+Prepare three real historical at-bats, then open the dashboard:
+
+```bash
+python scripts/build_pitch_replays.py --download
+python -m streamlit run app.py
+```
+
+Select **Guess the Next Pitch**. You guess a pitch family, see the pitcher's earlier count-and-side mix, then reveal the pitch and its location. Downloads and generated replay data stay in ignored folders. [Setup, examples, and methodology](docs/guess-next-pitch.md) explain the demo.
+
 ## Get the real data
 
 **The team data is included in the repository.** Already have a clone? From that project folder, run:

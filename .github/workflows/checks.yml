@@ -14,6 +14,11 @@ jobs:
       - run: python -m pip install -r requirements-lock.txt
       - run: ruff check .
       - run: pytest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm test
       - run: python scripts/offline_example.py
       - name: Allow only the approved shared snapshot; keep originals and outputs out of Git
         run: |
