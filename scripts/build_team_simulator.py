@@ -1,6 +1,8 @@
 """Build the focused, generated Dodgers–Padres simulator from full Statcast data."""
 
 import argparse
+import gzip
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -51,13 +53,18 @@ def main():
         "sz_top",
         "release_speed",
     ]
-    hitters = load(sorted(root.glob("lad_batting_*.csv.gz")), columns)
-    padres = load(sorted(root.glob("sd_pitching_*.csv.gz")), columns)
+    hitter_paths = sorted(root.glob("lad_batting_*.csv.gz"))
+    pitcher_paths = sorted(root.glob("sd_pitching_*.csv.gz"))
+    source_paths = [*pitcher_paths, *hitter_paths]
+    hitters = load(hitter_paths, columns)
+    padres = load(pitcher_paths, columns)
     # The fresh, complete Dodgers batting export is authoritative on overlap;
     # count those pitches once rather than double-counting two query views.
     inputs = [padres, hitters]
     if args.include_broader_context:
-        league = load(sorted(Path("data/raw/pitch_context").glob("*.csv.gz")), columns)
+        broader_paths = sorted(Path("data/raw/pitch_context").glob("*.csv.gz"))
+        source_paths = [*broader_paths, *source_paths]
+        league = load(broader_paths, columns)
         inputs.insert(0, league)
     history = pd.concat(inputs, ignore_index=True).drop_duplicates(KEY, keep="last")
     bundle = prepare_team_simulation(history, lineup, pitchers, config["training_cutoff_exclusive"])
@@ -70,20 +77,20 @@ def main():
         "date": config["lineup_date"],
         "url": config["lineup_url"],
     }
-    sources = sorted(root.glob("lad_batting_*.csv.json")) + sorted(
-        root.glob("sd_pitching_*.csv.json")
-    )
-    bundle["sources"] = [
-        {
-            "file": source.name,
-            **{
-                key: json.loads(source.read_text()).get(key)
-                for key in ["url", "sha256_csv", "retrieved_at_utc"]
-            },
-        }
-        for source in sources
-    ]
+    bundle["sources"] = []
+    for source in source_paths:
+        sidecar = source.with_suffix(".json")
+        metadata = json.loads(sidecar.read_text()) if sidecar.exists() else {}
+        bundle["sources"].append(
+            {
+                "file": source.name,
+                "url": metadata.get("url"),
+                "retrieved_at_utc": metadata.get("retrieved_at_utc"),
+                "sha256_csv": hashlib.sha256(gzip.decompress(source.read_bytes())).hexdigest(),
+            }
+        )
     path = Path("data/processed/team-simulator.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(bundle, separators=(",", ":"), allow_nan=False))
     tmp.replace(path)
