@@ -4,7 +4,7 @@
 
 The main screen is now a playable **Dodgers lineup against Padres pitching** simulator. It generates pitches and outcomes rather than replaying recorded at-bats. The earlier historical replay and research pages remain accessible from the sidebar.
 
-The player starts at 0–0, chooses Take, Attack zone, Sit fastball, Sit offspeed, or Sit breaking, watches the pitch, and continues until a walk, strikeout, or ball in play ends the at-bat. Next hitter advances through the nine-player Dodgers lineup. Pitcher arsenal is on the left; the next-pitch forecast and an approach's estimated hit/foul/miss chances are on the right. Hovering or focusing a different approach previews its estimated chances before committing.
+The player starts at 0–0, chooses Take, Attack zone, Sit fastball, Sit offspeed, or Sit breaking, watches the pitch, and continues until a walk, strikeout, or ball in play ends the at-bat. Next hitter advances through the nine-player Dodgers lineup. A focused tendency sheet assigns one approach to each hitter; Simulate innings plays 1, 3, or 9 offensive innings and opens a per-hitter results review. Pitcher arsenal is on the left; the next-pitch forecast and an approach's estimated hit/foul/miss chances are on the right. Hovering or focusing a different approach previews its estimated chances before committing.
 
 This is a memory-only prototype. Reloading resets the game. The field's flight animation is illustrative; the endpoints come from sampled historical plate locations. Generated results are not real game results.
 
@@ -32,7 +32,7 @@ Even these rivals have sparse direct samples. Before the cutoff, King has 36 pit
 
 **Hit chance:** integrate the next-family probabilities, sampled location distribution, approach's swing rule and historical swing-outcome estimates. The displayed percentage is an estimated chance of a hit on the next generated pitch, including possible takes. A correct family guess does not receive an invented hit bonus; a wrong guess does not receive an invented timing penalty. Actual pitch families and locations can have different observed results. These are not measured causal effects of anticipation and are not calibrated probabilities for the user's personal batting ability.
 
-Regular fouls cannot produce strike three. Caught foul tips can. Four balls walk; three strikes end the at-bat. Baserunning, fatigue, HBP, defensive alignments and full inning scoring are outside this prototype. Rare other non-hit balls in play finish the at-bat without fabricating a hit or necessarily declaring the batter out.
+Regular fouls cannot produce strike three. Caught foul tips can. Four balls walk; three strikes end the at-bat. The simplified innings rules below model scoring; fatigue, HBP, defensive alignments and a complete opposing-team game remain outside this prototype. Every non-hit ball in play is treated as one out, including rare other in-play events. This deliberately simplifies real errors and fielder’s choices.
 
 ## Reproduce and try
 
@@ -61,3 +61,15 @@ The next decision is whether the approach feels right: Attack zone versus sittin
 ## Submission review
 
 The historical replay substantially covers issue #20; the generated team simulator is a separately disclosed extension approved during development. Submit as a draft for methodology/integration review, leaving #20 open until maintainers accept the scope and browser checks. Submission review corrected clean-output-directory creation, optional broader-source provenance, and the bunt exclusion wording. Outcome percentages remain heuristic estimates without independent calibration.
+
+## Focused hitter tendencies and scoring
+
+The scope is one approach per hitter plus a results review. There is no expanded manager mode, count-by-handedness configuration matrix, lineup optimization, or opponent AI. The existing pitch-by-pitch controls remain available as manual overrides.
+
+Choose 1, 3, or 9 **offensive innings**, against the same selected pitcher with no fatigue or bullpen changes. Batters cycle through the lineup until three outs per inning. A single advances every runner one base; a double two; a triple clears existing runners and puts the batter on third; a home run scores everybody. Walks advance only forced runners. Ordinary outs hold runners; the third out clears the bases. Every non-hit ball in play is one out. Steals, double plays, errors, sacrifices and opposing offense are omitted. This is not a full MLB game or a win-probability model.
+
+The result review reports completed plate appearances (PA), pitches, pitches/PA including walks, runs scored, hits, walks, strikeouts, and swing-and-miss counts. In-zone whiffs use in-zone swings as their denominator. Target-family whiffs use only actual swings on a family selected with a family-focus action; they do not claim knowledge of a real hitter’s expectation. Generic Attack zone swings do not enter the target-family denominator. Foul tips are contact, not misses. Runs are credited to the runner who scores, not automatically to the current batter. Zero eligible swings display an unavailable rate, not a false zero-success rate. The displayed approach is taken from the actions actually used in the recorded PAs, including Mixed when appropriate.
+
+After a planned simulation, 200 independent seeded repeats estimate **expected runs for the configured tendencies** from an empty first inning. This average is separate from the displayed run's actual score and can also be requested explicitly. The 95% interval describes Monte Carlo uncertainty in the estimated mean with the model held fixed; it does not cover model error or establish a real-baseball strategic effect. Changing a tendency invalidates the prior estimate. New game retains the tendency sheet and cancels any pending run. Batting-order changes are disabled after the first completed PA to preserve runner identity.
+
+The scoring/review code is isolated in `hitter_simulation.js` and `hitter_review.js`. Run `node --test tests/test_hitter_*.mjs`; these tests also run in CI. Checks cover forced advances, scoring conservation, three-out boundaries, batting order, PA-weighted averages, foul-tip/miss distinctions, target-family denominators, UI batch/manual completion, and cancellation. Browser animation/layout validation remains separate.

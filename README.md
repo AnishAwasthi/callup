@@ -29,7 +29,7 @@ python scripts/build_team_simulator.py
 python -m streamlit run app.py
 ```
 
-The game is the main screen. Work through a real Dodgers lineup against Padres pitching with Take, Attack zone, and pitch-family approaches. Each pitch is generated from earlier tendencies; hit/foul/miss chances use observed hitter and pitcher outcomes. [Rules, data, and prototype notes](docs/team-simulator.md) distinguish measured statistics from gameplay assumptions. Research pages and the earlier replay remain in the sidebar.
+The game is the main screen. Work through a real Dodgers lineup against Padres pitching with Take, Attack zone, and pitch-family approaches. Set one tendency per hitter and simulate 1, 3, or 9 offensive innings, or play pitch by pitch. The review shows pitches/PA, hits, walks, strikeouts, misses, runs and a 200-repeat expected-runs estimate. Fixed baserunner rules are disclosed; this is not a full opposing-team game. Each pitch is generated from earlier tendencies; hit/foul/miss chances use observed hitter and pitcher outcomes. [Rules, data, and prototype notes](docs/team-simulator.md) distinguish measured statistics from gameplay assumptions. Research pages and the earlier replay remain in the sidebar.
 
 ## Historical at-bat replay (research)
 
