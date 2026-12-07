@@ -39,8 +39,13 @@ def main():
         for pid in team["battingOrder"]
     ]
     pitchers = [
-        {"id": pid, "name": people[pid]["fullName"], "hand": people[pid]["pitchHand"]["code"]}
-        for pid in config["pitchers"]
+        {
+            "id": pid,
+            "name": people[pid]["fullName"],
+            "hand": people[pid]["pitchHand"]["code"],
+            "role": "bullpen" if pid in config.get("bullpen", []) else "starter",
+        }
+        for pid in config["pitchers"] + config.get("bullpen", [])
     ]
     columns = [
         *COLUMNS,
@@ -54,7 +59,10 @@ def main():
         "release_speed",
     ]
     hitter_paths = sorted(root.glob("lad_batting_*.csv.gz"))
-    pitcher_paths = sorted(root.glob("sd_pitching_*.csv.gz"))
+    bullpen_tag = hashlib.sha256(json.dumps(config.get("bullpen", [])).encode()).hexdigest()[:10]
+    pitcher_paths = sorted(root.glob("sd_pitching_*.csv.gz")) + sorted(
+        root.glob(f"sd_bullpen_2026_*_{bullpen_tag}.csv.gz")
+    )
     source_paths = [*pitcher_paths, *hitter_paths]
     hitters = load(hitter_paths, columns)
     padres = load(pitcher_paths, columns)
@@ -70,7 +78,7 @@ def main():
     bundle = prepare_team_simulation(history, lineup, pitchers, config["training_cutoff_exclusive"])
     bundle["data_scope"] = {
         "broader_context": args.include_broader_context,
-        "description": "2026 Dodgers batting and the three Padres pitchers, before September",
+        "description": "2026 Dodgers batting and selected Padres starters/relievers, before September",
     }
     bundle["lineup_source"] = {
         "game": config["lineup_game"],
@@ -97,7 +105,7 @@ def main():
     print(
         f"Prepared {len(lineup)} Dodgers hitters and {len(pitchers)} Padres pitchers; {path.stat().st_size:,} bytes."
     )
-    for pid in config["pitchers"]:
+    for pid in config["pitchers"] + config.get("bullpen", []):
         print(
             pid,
             [(b["name"], bundle["direct_matchups"][f"{pid}|{b['id']}"]["pitches"]) for b in lineup],

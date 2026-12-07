@@ -65,6 +65,50 @@ def _groups(frame, keys):
     return result
 
 
+def call_region(x, z):
+    zone = location_zone(x, z)
+    if zone != "outside":
+        return zone
+    return "fringe" if abs(x) <= HALF_PLATE + 0.15 and -0.1 <= z <= 1.1 else "waste"
+
+
+def prepare_called_strikes(located, pitchers):
+    takes = located.loc[located.description.isin({"ball", "blocked_ball", "called_strike"})].copy()
+    takes["region"] = [call_region(x, z) for x, z in zip(takes.plate_x, takes.z, strict=True)]
+    takes["called"] = takes.description.eq("called_strike").astype(int)
+    pooled = takes.groupby("region").called.agg(["sum", "count"])
+    broad = takes.groupby(["pitcher", "stand", "region"]).called.agg(["sum", "count"])
+    cells = takes.groupby(["pitcher", "stand", "balls", "strikes", "region"]).called.agg(
+        ["sum", "count"]
+    )
+    result = {}
+    for pitcher in pitchers:
+        pid = pitcher["id"]
+        for side in ["R", "L"]:
+            for region in ["heart", "edge", "fringe", "waste"]:
+                g = pooled.loc[region] if region in pooled.index else None
+                prior = (
+                    (float(g["sum"]) + 0.5) / (float(g["count"]) + 1)
+                    if g is not None
+                    else (0.99 if region in {"heart", "edge"} else 0.01)
+                )
+                b = broad.loc[(pid, side, region)] if (pid, side, region) in broad.index else None
+                n, k = (int(b["count"]), int(b["sum"])) if b is not None else (0, 0)
+                base = (k + 30 * prior) / (n + 30)
+                for balls in range(4):
+                    for strikes in range(3):
+                        key = (pid, side, balls, strikes, region)
+                        c = cells.loc[key] if key in cells.index else None
+                        cn, ck = (int(c["count"]), int(c["sum"])) if c is not None else (0, 0)
+                        result["|".join(map(str, key))] = {
+                            "probability": (ck + 20 * base) / (cn + 20),
+                            "pitches": cn,
+                            "called_strikes": ck,
+                            "broader_pitches": n,
+                        }
+    return result
+
+
 def prepare_swing_behavior(located, lineup):
     """Earlier observed offers, with count cells shrunk toward each hitter's history.
 
@@ -166,6 +210,9 @@ def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
     pitcher_groups = _groups(swings, ["pitcher", "stand", "family", "zone"])
     hitter_groups = _groups(swings, ["batter", "p_throws", "family", "zone"])
     direct_groups = _groups(swings, ["pitcher", "batter", "family", "zone"])
+    pcells = _groups(swings, ["pitcher", "stand", "family", "zone", "balls", "strikes"])
+    hcells = _groups(swings, ["batter", "p_throws", "family", "zone", "balls", "strikes"])
+    count_matchups = {}
     fallback = np.array([swings.result.eq(c).sum() for c in OUTCOMES], dtype=float)
     fallback /= fallback.sum()
     contexts, locations, matchup_models, usage, matchup_totals = {}, {}, {}, {}, {}
@@ -286,6 +333,27 @@ def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
                         "pitcher_hits": int(pc[3:7].sum()),
                         "hitter_hits": int(hc[3:7].sum()),
                     }
+                    for balls in range(4):
+                        for strikes in range(3):
+                            cp = pcells.get(
+                                f"{pid}|{side}|{family}|{zone}|{balls}|{strikes}",
+                                np.zeros(len(OUTCOMES)),
+                            )
+                            ch = hcells.get(
+                                f"{bid}|{pitcher['hand']}|{family}|{zone}|{balls}|{strikes}",
+                                np.zeros(len(OUTCOMES)),
+                            )
+                            count_matchups[f"{pid}|{bid}|{family}|{zone}|{balls}|{strikes}"] = {
+                                "probabilities": (
+                                    (
+                                        (cp + 40 * pp) / (cp.sum() + 40)
+                                        + (ch + 40 * hp) / (ch.sum() + 40)
+                                    )
+                                    / 2
+                                ).tolist(),
+                                "pitcher_swings": int(cp.sum()),
+                                "hitter_swings": int(ch.sum()),
+                            }
     return {
         "title": "Dodgers vs. Padres",
         "lineup": lineup,
@@ -295,6 +363,8 @@ def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
         "contexts": contexts,
         "locations": locations,
         "matchups": matchup_models,
+        "count_matchups": count_matchups,
+        "called_strikes": prepare_called_strikes(located, pitchers),
         "usage": usage,
         "direct_matchups": matchup_totals,
         "swing_behavior": prepare_swing_behavior(located, lineup),

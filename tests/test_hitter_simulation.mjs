@@ -116,3 +116,35 @@ test('custom rules replace the stored preset rather than accidentally stacking m
  assert.equal(decision.custom,true);
  assert.equal(S.swingProbability(d,p,h,count,0,decision,'Fastball','heart').probability,.65);
 });
+test('pitching changes respect the minimum, inning exception and workload triggers',()=>{
+ const p=S.managerPolicies.balanced,s={battersFaced:2,pitches:95,runsDuringStint:0,outs:2};
+ assert.equal(S.removalReason(p,s,true,false),null);
+ assert.equal(S.removalReason(p,s,true,true),'pitch limit');
+ assert.equal(S.removalReason(p,{...s,battersFaced:3},true,false),'pitch limit');
+ assert.equal(S.removalReason(p,{...s,pitches:5,runsDuringStint:4,battersFaced:3},true,false),'runs during stint');
+ assert.equal(S.removalReason(null,s,true,true),null);
+});
+test('bullpen changes carry runners, count actual pitches and never reuse a pitcher',()=>{
+ const d=behaviorData();d.locations['1|R|Fastball']=[[0,.5,95,'FF','heart'],[2,.5,95,'FF','outside'],[2,.5,95,'FF','outside']];for(const c of Object.values(d.swing_behavior.profiles))c.probability=0;
+ for(const id of [5,6]){d.pitchers.push({id,name:'Reliever '+id,hand:'R',role:'bullpen'});for(const [key,value] of Object.entries({...d.contexts}))if(key.startsWith('1|'))d.contexts[id+key.slice(1)]=value;d.locations[`${id}|R|Fastball`]=d.locations['1|R|Fastball'];for(const h of d.lineup)d.matchups[`${id}|${h.id}|Fastball|heart`]={probabilities:[1]};}
+ // Forced taking increases pitch counts enough to make starter and bullpen limits observable.
+ const plans=Object.fromEntries(d.lineup.map(h=>[h.id,{defaultPreset:'take_first',byPA:{}}]));
+ const g=S.simulate(d,{pitcherId:1,tendencies:plans,innings:9,seed:2,bullpenPolicy:'early'});
+ assert.equal(g.gameFinished,true);assert.ok(g.pitchingChanges.length>0);
+ assert.equal(new Set(g.pitching.map(p=>p.id)).size,g.pitching.length);
+ assert.equal(g.pitching.reduce((n,p)=>n+p.pitches,0),g.records.reduce((n,r)=>n+r.pitches.length,0));
+ assert.equal(g.pitching.reduce((n,p)=>n+p.battersFaced,0),g.records.length);
+ for(const c of g.pitchingChanges){assert.ok(c.previousPitches>=20||c.reason!=='pitch limit');}
+});
+test('observed taken calls can strike outside the geometric zone and count contact is opt-in',()=>{
+ const d=behaviorData(),p=d.pitchers[0],h=d.lineup[0],count={balls:0,strikes:0};
+ d.locations['1|R|Fastball']=[[2,.5,95,'FF','outside']];
+ d.called_strikes={'1|R|0|0|waste':{probability:1}};
+ const take=S.chooseAction(d,p,h,count,0,{preset:'take_first'});
+ assert.equal(S.draw(d,p,h,count,'take',()=>.5,()=>.5,take).result,'called_strike');
+ take.modelOptions={calledStrikes:false};assert.equal(S.draw(d,p,h,count,'take',()=>.5,()=>.5,take).result,'ball');
+ const normal=S.chooseAction(d,p,h,count,0,{preset:'normal'});
+ d.outcomes=['in_play_out','home_run'];d.matchups['1|2|Fastball|outside']={probabilities:[1,0]};d.count_matchups={'1|2|Fastball|outside|0|0':{probabilities:[0,1]}};d.swing_behavior.profiles['2|R|0|0|Fastball|outside'].probability=1;
+ assert.equal(S.draw(d,p,h,count,'swing',()=>.5,()=>.5,normal).result,'in_play_out');
+ normal.modelOptions={countOutcomes:true};assert.equal(S.draw(d,p,h,count,'swing',()=>.5,()=>.5,normal).result,'home_run');
+});

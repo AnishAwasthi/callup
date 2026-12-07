@@ -1,5 +1,6 @@
 """Two isolated game sections sharing frozen statistical data."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -14,6 +15,19 @@ def game_html(data, mode, *, seed=None):
     config = {"prototype": False, "variant": "stadium"}
     if seed is not None:
         config["seed"] = int(seed) & 0xFFFFFFFF
+    report_path = ROOT / "data" / "processed" / "manager-strategy-search.json"
+    if mode == "auto" and report_path.exists():
+        report = json.loads(report_path.read_text())
+        model_hash = hashlib.sha256(json.dumps(data, separators=(",", ":")).encode()).hexdigest()
+        engine_hash = hashlib.sha256((ROOT / "hitter_simulation.js").read_bytes()).hexdigest()
+        if report.get("model_sha256") == model_hash and report.get("engine_sha256") == engine_hash:
+            selected = report["methodology"]["selected_before_final_test"]
+            row = next(r for r in report["final"] if r["id"] == selected)
+            config["managerCandidate"] = {
+                "plan": report["selected_plan"],
+                "mean": row["mean"],
+                "delta": row["difference_from_normal"]["mean"],
+            }
     source = ROOT / ("pitch_game.html" if mode == "pitch" else "auto_sim.html")
     template = source.read_text()
     template = template.replace("__SIM_LOGIC__", (ROOT / "hitter_simulation.js").read_text())
@@ -78,7 +92,7 @@ def show_team_game():
             "python scripts/prepare_team_simulator.py\npython scripts/build_team_simulator.py",
             language="bash",
         )
-    elif mode == "auto" and "swing_behavior" not in data:
+    elif mode == "auto" and ("swing_behavior" not in data or "called_strikes" not in data):
         st.info("Update the matchup data once to load hitter swing tendencies and presets.")
         st.code("python scripts/build_team_simulator.py", language="bash")
     else:

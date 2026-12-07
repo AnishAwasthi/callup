@@ -12,8 +12,8 @@ function fixture(){
  return d;
 }
 
-function game(mode){let html=read(mode==='pitch'?'pitch_game.html':'auto_sim.html');
-for(const [k,v] of Object.entries({__SIM_LOGIC__:read('hitter_simulation.js'),__REVIEW_LOGIC__:read('hitter_review.js'),__TEAM_DATA__:JSON.stringify(fixture()),__TEAM_CONFIG__:JSON.stringify({seed:42,prototype:false})}))html=html.replace(k,()=>v);
+function game(mode,config={}){let html=read(mode==='pitch'?'pitch_game.html':'auto_sim.html');
+for(const [k,v] of Object.entries({__SIM_LOGIC__:read('hitter_simulation.js'),__REVIEW_LOGIC__:read('hitter_review.js'),__TEAM_DATA__:JSON.stringify(fixture()),__TEAM_CONFIG__:JSON.stringify({seed:42,prototype:false,...config})}))html=html.replace(k,()=>v);
 const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e));
 const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.matchMedia=()=>({matches:true});w.HTMLElement.prototype.scrollIntoView=function(){};}});
 return {w:dom.window,el:id=>dom.window.document.getElementById(id),errors};}
@@ -55,3 +55,11 @@ change('pa4plus','breaking');change('previewPA','4');assert.match(g.el('previewP
 g.el('copyAll').click();change('editHitter','3');assert.equal(g.el('pa2').value,'fastballs');
 g.el('resetHitter').click();assert.equal(g.el('pa2').value,'');change('editHitter','2');assert.equal(g.el('pa2').value,'fastballs');assert.deepEqual(g.errors,[]);
 }finally{g.w.close();}});
+
+test('analyzed candidate is optional, loads explicitly and preserves editable hitter controls',()=>{
+ const plan=Object.fromEntries(fixture().lineup.map(h=>[h.id,{defaultPreset:'work_count',byPA:{1:'first_fastball'},advanced:null}]));
+ const g=game('auto',{managerCandidate:{plan,mean:3.5,delta:.5}});try{
+ assert.equal(g.el('candidatePanel').hidden,false);assert.match(g.el('candidateEvidence').textContent,/Independent-seed/);
+ g.el('loadCandidateButton').click();assert.equal(g.el('defaultPreset').value,'work_count');assert.equal(g.el('pa1').value,'first_fastball');assert.equal(g.el('bullpenPolicy').value,'balanced');assert.equal(g.el('defaultPreset').disabled,false);assert.deepEqual(g.errors,[]);
+ }finally{g.w.close();}
+});

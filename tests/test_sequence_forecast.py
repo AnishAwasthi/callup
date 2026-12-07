@@ -139,3 +139,21 @@ def test_swing_behavior_excludes_non_decisions_and_counts_chases():
     b = prepare_swing_behavior(rows, [{"id": 2}])
     assert b["summaries"]["2|R"]["outside"] == {"pitches": 3, "swings": 1}
     assert b["eligible_pitches"] == 3
+
+
+def test_called_strike_model_and_count_outcomes_ignore_future_rows():
+    frame = history_fixture()
+    outside = frame.iloc[[0]].assign(game_pk=555, plate_x=0.8, description="called_strike")
+    frame = pd.concat([frame, outside], ignore_index=True)
+    lineup = [{"id": 2, "name": "Hitter", "side": "R"}]
+    pitchers = [{"id": 1, "name": "Pitcher", "hand": "R"}]
+    a = prepare_team_simulation(frame, lineup, pitchers)
+    future = outside.assign(game_date="2026-10-01", game_pk=666, description="ball")
+    b = prepare_team_simulation(pd.concat([frame, future]), lineup, pitchers)
+    assert a["called_strikes"] == b["called_strikes"]
+    assert a["count_matchups"] == b["count_matchups"]
+    assert a["called_strikes"]["1|R|0|0|fringe"]["probability"] > 0
+    assert a["called_strikes"]["1|R|0|0|fringe"]["pitches"] == 1
+    for cell in a["count_matchups"].values():
+        assert sum(cell["probabilities"]) == pytest.approx(1)
+        assert all(0 <= p <= 1 for p in cell["probabilities"])

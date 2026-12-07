@@ -29,7 +29,7 @@ python scripts/build_team_simulator.py
 python -m streamlit run app.py
 ```
 
-The game is the main screen. Play through the Dodgers lineup against Padres pitchers, or click **Manager Mode / Sim** at the top right. Manager mode offers eight plain-language hitting presets per hitter, with optional 1st/2nd/3rd/4th-onward plate-appearance overrides. Simulate offensive innings, inspect the instruction and outcome of each PA, and compare the schedule with each hitter's observed normal approach. Numerical rules are under Advanced. Swing/chase baselines are measured; preset effects and scoring remain experimental assumptions. [Rules and preparation](docs/team-simulator.md) · [Preset specification and evidence](docs/hitter-presets.md). Research pages and historical replay remain in the sidebar.
+The game is the main screen. Play through the Dodgers lineup against Padres pitchers, or click **Manager Mode / Sim** at the top right. Manager mode offers eight plain-language hitting presets per hitter, with optional 1st/2nd/3rd/4th-onward plate-appearance overrides. Simulate offensive innings, inspect the instruction and outcome of each PA, and compare the schedule with each hitter's observed normal approach. Numerical rules are under Advanced. Swing/chase baselines are measured; preset effects and scoring remain experimental assumptions. Manager decisions can call on seven real relievers. The [model audit and strategy search](docs/manager-mode-review.md) distinguishes simulator gains from unproven real-baseball effects. [Rules and preparation](docs/team-simulator.md) · [Preset specification and evidence](docs/hitter-presets.md). Research pages and historical replay remain in the sidebar.
 
 ## Historical at-bat replay (research)
 

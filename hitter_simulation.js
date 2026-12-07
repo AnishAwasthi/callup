@@ -27,12 +27,36 @@ const HitterSimulation = (() => {
     if(p.style==='early'&&seen<2&&count.strikes<2)multiplier=p[zone];
     if(p.style==='patient'&&count.strikes<2)multiplier=count.strikes===0?{heart:.85,edge:.55,outside:.6}[zone]:{heart:1,edge:.8,outside:.75}[zone];
     if(p.family&&count.strikes<2&&(p.style!=='first'||seen===0)){
-      multiplier=(family===p.family?p.target:p.other)*(zone==='heart'?1.15:zone==='outside'?.6:(p.edge||1));
+      const recognition=decision.modelOptions?.familyRecognition??1;
+      const q=forecastBeforePitch(data,pitcher,batter,count).context.probabilities[p.family]||0;
+      const familyFactor=recognition*(family===p.family?p.target:p.other)+(1-recognition)*(q*p.target+(1-q)*p.other);
+      const locationFactor=decision.modelOptions?.huntLocation===false?1:(zone==='heart'?1.15:zone==='outside'?.6:(p.edge||1));
+      multiplier=familyFactor*locationFactor;
     }
     // A custom threshold policy still uses imperfect observed offers/chases.
     if(decision.custom&&decision.action!=='swing')multiplier*=family===decision.action?1.7:.35;
+    multiplier=Math.pow(multiplier,decision.modelOptions?.presetStrength??1);
     probability=probability<=0?0:probability>=1?1:(multiplier*probability)/(1-probability+multiplier*probability);
     return {probability,baseline:cell.probability,sample:cell.pitches};
+  }
+  const managerPolicies={off:null,balanced:{starterPitches:90,starterRuns:4,reliefPitches:25,reliefRuns:2,reliefOuts:6},early:{starterPitches:75,starterRuns:3,reliefPitches:20,reliefRuns:2,reliefOuts:3},long:{starterPitches:105,starterRuns:5,reliefPitches:30,reliefRuns:3,reliefOuts:6}};
+  function callRegion(x,z){if(Math.abs(x)<=17/24&&z>=0&&z<=1)return Math.abs(x)<=17/24*2/3&&z>=.2&&z<=.8?'heart':'edge';return Math.abs(x)<=17/24+.15&&z>=-.1&&z<=1.1?'fringe':'waste';}
+  function calledStrikeProbability(data,pitcher,side,count,loc){return data.called_strikes?.[`${pitcher.id}|${side}|${count.balls}|${count.strikes}|${callRegion(loc[0],loc[1])}`]?.probability??(loc[4]==='outside'?0:1);}
+  function chooseReliever(data,used,game,batterIndex){
+    const available=data.pitchers.filter(p=>p.role==='bullpen'&&!used.has(p.id));
+    if(!available.length)return null;
+    const closer=available.find(p=>p.id===695243);if(game.inning>=8&&closer)return closer;
+    const next=Array.from({length:3},(_,i)=>data.lineup[(batterIndex+i)%data.lineup.length]);
+    const left=next.filter(h=>h.side==='L').length;
+    if(left>=2){const l=available.find(p=>p.hand==='L');if(l)return l;}
+    return available.find(p=>p.id!==695243)||available[0];
+  }
+  function removalReason(policy,stint,isStarter,atBoundary){
+    if(!policy||!(stint.battersFaced>=3||atBoundary))return null;
+    if(stint.pitches>=(isStarter?policy.starterPitches:policy.reliefPitches))return 'pitch limit';
+    if(stint.runsDuringStint>=(isStarter?policy.starterRuns:policy.reliefRuns))return 'runs during stint';
+    if(!isStarter&&stint.outs>=policy.reliefOuts)return 'relief outs limit';
+    return null;
   }
   function rng(seed) { return () => {seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;}; }
   function weighted(values, random) {let r=random()*values.reduce((a,b)=>a+b,0);for(let i=0;i<values.length;i++){r-=values[i];if(r<0)return i;}return values.length-1;}
@@ -66,7 +90,10 @@ const HitterSimulation = (() => {
     const loc=source[Math.floor(pitchRandom()*source.length)];
     const offer=decision?.preset?swingProbability(data,pitcher,batter,count,seen,decision,family,loc[4]):null;
     const swung=offer?pitchRandom()<offer.probability:attacks(action,family,loc[4]);
-    const result=swung?data.outcomes[weighted(data.matchups[`${pitcher.id}|${batter.id}|${family}|${loc[4]}`].probabilities,outcomeRandom)]:(loc[4]==='outside'?'ball':'called_strike');
+    const countModel=decision?.preset&&decision.modelOptions?.countOutcomes===true?data.count_matchups?.[`${pitcher.id}|${batter.id}|${family}|${loc[4]}|${count.balls}|${count.strikes}`]:null;
+    const outcomes=countModel||data.matchups[`${pitcher.id}|${batter.id}|${family}|${loc[4]}`];
+    const callP=decision?.preset&&decision.modelOptions?.calledStrikes!==false?calledStrikeProbability(data,pitcher,side,count,loc):(loc[4]==='outside'?0:1);
+    const result=swung?data.outcomes[weighted(outcomes.probabilities,outcomeRandom)]:(pitchRandom()<callP?'called_strike':'ball');
     return {family,x:loc[0],z:loc[1],speed:loc[2],code:loc[3],zone:loc[4],swung,result,action,...(offer?{swingProbability:offer.probability,baselineSwingProbability:offer.baseline}: {})};
   }
   function transition(count,result) {
@@ -80,16 +107,19 @@ const HitterSimulation = (() => {
   }
   const defaultPlan=()=>({target:'any',minFamily:.55,minStrike:0,takeFirst:false,seePitches:0,protectTwoStrikes:true,fallback:'swing'});
   function settings(plan,count){return {...defaultPlan(),...(plan?.base||plan||{}),...(plan?.byCount?.[`${count.balls}-${count.strikes}`]||{})};}
+  const forecastCache=new WeakMap();
   function forecastBeforePitch(data,pitcher,batter,count){
     const side=batter.side==='S'?(pitcher.hand==='R'?'L':'R'):batter.side;
     const prefix=`${pitcher.id}|${side}`,context=data.contexts[`${prefix}|${count.balls}|${count.strikes}|${count.previous||'none'}`];
+    const cacheKey=`${prefix}|${count.balls}|${count.strikes}|${count.previous||'none'}`;
+    let cache=forecastCache.get(data);if(!cache){cache=new Map();forecastCache.set(data,cache);}if(cache.has(cacheKey))return cache.get(cacheKey);
     let strike=0;
     for(const family of data.families){const p=context.probabilities[family]||0;if(!p)continue;
       const specific=data.locations[`${prefix}|${count.balls}|${count.strikes}|${family}`]||[],broad=data.locations[`${prefix}|${family}`]||[];
       const w=specific.length/(specific.length+20);
-      for(const [pool,weight] of [[specific,w],[broad,1-w]])if(pool.length)strike+=p*weight*pool.filter(x=>x[4]!=='outside').length/pool.length;
+      for(const [pool,weight] of [[specific,w],[broad,1-w]])if(pool.length)strike+=p*weight*pool.reduce((n,loc)=>n+calledStrikeProbability(data,pitcher,side,count,loc),0)/pool.length;
     }
-    return {strike,context};
+    const result={strike,context};cache.set(cacheKey,result);return result;
   }
   function chooseAction(data,pitcher,batter,count,seen,plan){
     if(plan?.preset){
@@ -113,25 +143,34 @@ const HitterSimulation = (() => {
       reason:probability>=Number(cfg.minFamily)?'Hunt selected family':'Family probability below threshold',
       strikeProbability:f.strike,family,familyProbability:probability};
   }
-  function simulate(data,{pitcherId,tendencies,innings=1,seed=42,startBatter=0}) {
+  function simulate(data,{pitcherId,tendencies,innings=1,seed=42,startBatter=0,bullpenPolicy='off',modelOptions={}}) {
     if(!Number.isInteger(innings)||innings<1||innings>9)throw new Error('Choose 1–9 offensive innings.');
-    const pitcher=data.pitchers.find(p=>p.id===pitcherId);if(!pitcher)throw new Error('Unknown pitcher.');
+    let pitcher=data.pitchers.find(p=>p.id===pitcherId);if(!pitcher)throw new Error('Unknown pitcher.');
     const game={innings,inning:1,inningOuts:0,bases:[null,null,null],runs:0,runsByInning:Array(innings).fill(0),leftOnBase:0,gameFinished:false,records:[],batter:startBatter};
+    if(!Object.hasOwn(managerPolicies,bullpenPolicy))throw new Error('Unknown bullpen policy');
+    const policy=managerPolicies[bullpenPolicy],used=new Set([pitcherId]);
+    const newStint=p=>({id:p.id,name:p.name,pitches:0,battersFaced:0,outs:0,runsDuringStint:0,entryInning:game.inning,entryOuts:game.inningOuts,inherited:game.bases.filter(x=>x!==null).length});
+    game.pitching=[newStint(pitcher)];game.pitchingChanges=[];game.bullpenExhausted=false;
     const pitchRandom=rng(seed),outcomeRandom=rng(seed^0x9e3779b9),appearances={};
     while(!game.gameFinished){
       if(game.records.length>=2000)throw new Error('Simulation limit reached before all innings completed.');
+      const oldStint=game.pitching.at(-1),boundary=game.records.length>0&&game.records.at(-1).inning!==game.inning;
+      const reason=removalReason(policy,oldStint,game.pitching.length===1,boundary);
+      if(reason){const replacement=chooseReliever(data,used,game,game.batter);if(replacement){game.pitchingChanges.push({from:pitcher.name,to:replacement.name,reason,inning:game.inning,outs:game.inningOuts,previousPitches:oldStint.pitches,afterPA:game.records.length});pitcher=replacement;used.add(pitcher.id);game.pitching.push(newStint(pitcher));}else game.bullpenExhausted=true;}
+      const stint=game.pitching.at(-1);
       const batter=data.lineup[game.batter],appearance=(appearances[batter.id]||0)+1,plan=forAppearance(tendencies[batter.id],appearance),count={balls:0,strikes:0,previous:null},pitches=[];
       let step;
       do {
         if(pitches.length>=300)throw new Error('Plate appearance exceeded the simulation limit.');
-        const decision=chooseAction(data,pitcher,batter,count,pitches.length,plan);
+        const decision=chooseAction(data,pitcher,batter,count,pitches.length,plan);decision.modelOptions=modelOptions;
         const pitch=draw(data,pitcher,batter,count,decision.action,pitchRandom,outcomeRandom,decision,pitches.length);pitch.decision=decision;Object.assign(pitch,{ballsBefore:count.balls,strikesBefore:count.strikes,previousBefore:count.previous});pitches.push(pitch);
         step=transition(count,pitch.result);Object.assign(count,step,{previous:pitch.family});
       }while(!step.terminal);
       const last=pitches.at(-1),result=step.terminal==='hit'?last.result:step.terminal;
       const inning=game.inning,change=applyTerminal(game,result,batter.id);
+      stint.pitches+=pitches.length;stint.battersFaced++;stint.outs+=change.outs;stint.runsDuringStint+=change.scored.length;
       appearances[batter.id]=appearance;
-      game.records.push({hitterId:batter.id,name:batter.name,appearance,preset:plan?.preset||null,custom:Boolean(plan?.advanced),terminal:step.terminal,pitches,inning,scoredIds:change.scored});
+      game.records.push({hitterId:batter.id,name:batter.name,pitcherId:pitcher.id,pitcherName:pitcher.name,appearance,preset:plan?.preset||null,custom:Boolean(plan?.advanced),terminal:step.terminal,pitches,inning,scoredIds:change.scored});
       game.batter=(game.batter+1)%data.lineup.length;
     }
     return game;
@@ -143,6 +182,6 @@ const HitterSimulation = (() => {
     const se=Math.sqrt(variance/scores.length);
     return {mean,simulations:scores.length,lower:Math.max(0,mean-1.96*se),upper:mean+1.96*se};
   }
-  return {rng,attacks,advanceBases,applyTerminal,draw,transition,simulate,expectation,defaultPlan,settings,forecastBeforePitch,chooseAction,presets,preset,defaultSchedule,forAppearance,swingProbability};
+  return {rng,attacks,advanceBases,applyTerminal,draw,transition,simulate,expectation,defaultPlan,settings,forecastBeforePitch,chooseAction,presets,preset,defaultSchedule,forAppearance,swingProbability,calledStrikeProbability,callRegion,managerPolicies,removalReason,chooseReliever};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=HitterSimulation;
