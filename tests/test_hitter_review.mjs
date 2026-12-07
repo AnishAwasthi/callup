@@ -36,3 +36,9 @@ test('runs are credited to the scoring runner, not automatically the batter',()=
   {hitterId:2,name:'B',terminal:'hit',pitches:[],scoredIds:[1]}]);
  assert.equal(r.totals.runs,1);assert.equal(r.hitters[0].runs,1);assert.equal(r.hitters[1].runs,0);
 });
+test('chase and called-strike metrics preserve their observed denominators',()=>{
+ const t=build([{hitterId:1,name:'A',terminal:'strikeout',pitches:[
+ pitch({zone:'outside'}),pitch({zone:'outside',swung:false,result:'ball'}),
+ pitch({swung:false,result:'called_strike'}),pitch({result:'foul'})]}]).totals;
+ assert.equal(t.outsidePitches,2);assert.equal(t.chases,1);assert.equal(t.calledStrikes,1);
+});

@@ -3,10 +3,10 @@ const HitterReview = (() => {
   const families = new Set(['Fastball', 'Breaking ball', 'Offspeed']);
   function empty(id, name) {
     return {id, name, pa:0, pitches:0, runs:0, hits:0, walks:0, strikeouts:0, swings:0,
-      misses:0, fouls:0, zoneSwings:0, zoneMisses:0, targetSwings:0, targetMisses:0, actions:{}};
+      misses:0, fouls:0, chases:0, outsidePitches:0, calledStrikes:0, zoneSwings:0, zoneMisses:0, targetSwings:0, targetMisses:0, actions:{}};
   }
   const fields = ['pa','pitches','runs','hits','walks','strikeouts','swings','misses','fouls',
-    'zoneSwings','zoneMisses','targetSwings','targetMisses'];
+    'zoneSwings','zoneMisses','targetSwings','targetMisses','chases','outsidePitches','calledStrikes'];
   function rates(row) {
     const actions=Object.keys(row.actions);
     return {...row,tendency:actions.length===1?actions[0]:actions.length?'Mixed':'—', pitchesPerPA:row.pa ? row.pitches/row.pa : null,
@@ -25,6 +25,7 @@ const HitterReview = (() => {
       for (const id of record.scoredIds||[]) {if(!hitters.has(id))hitters.set(id,empty(id,'Runner '+id));hitters.get(id).runs++;}
       for (const p of record.pitches) {
         if(p.action)row.actions[p.action]=(row.actions[p.action]||0)+1;
+        row.outsidePitches+=p.zone==='outside'; row.chases+=p.swung&&p.zone==='outside'; row.calledStrikes+=p.result==='called_strike';
         if (!p.swung) continue;
         row.swings++;
         const missed=p.result==='miss', inside=p.zone!=='outside';

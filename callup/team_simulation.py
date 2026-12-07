@@ -65,6 +65,86 @@ def _groups(frame, keys):
     return result
 
 
+def prepare_swing_behavior(located, lineup):
+    """Earlier observed offers, with count cells shrunk toward each hitter's history.
+
+    Preset interventions are separate from these measurements. Exclude intentional
+    balls, pitchouts, coded bunts, HBP and automatic calls from the denominator.
+    """
+    eligible = located.loc[
+        located.description.isin(
+            {
+                "ball",
+                "blocked_ball",
+                "called_strike",
+                "swinging_strike",
+                "swinging_strike_blocked",
+                "foul",
+                "foul_tip",
+                "hit_into_play",
+            }
+        )
+    ].copy()
+    eligible["offered"] = eligible.result.notna().astype(int)
+    global_groups = eligible.groupby(["p_throws", "family", "zone"]).offered.agg(["sum", "count"])
+    broad = eligible.groupby(["batter", "p_throws", "family", "zone"]).offered.agg(["sum", "count"])
+    cells = eligible.groupby(
+        ["batter", "p_throws", "balls", "strikes", "family", "zone"]
+    ).offered.agg(["sum", "count"])
+    global_zone = eligible.groupby("zone").offered.mean()
+    profiles, summaries = {}, {}
+    for hitter in lineup:
+        bid = hitter["id"]
+        for hand in ["R", "L"]:
+            sample = eligible.loc[eligible.batter.eq(bid) & eligible.p_throws.eq(hand)]
+
+            def counts(part):
+                return {"pitches": len(part), "swings": int(part.offered.sum())}
+
+            summaries[f"{bid}|{hand}"] = {
+                "all": counts(sample),
+                "first_pitch": counts(sample.loc[sample.balls.eq(0) & sample.strikes.eq(0)]),
+                "in_zone": counts(sample.loc[sample.zone.ne("outside")]),
+                "outside": counts(sample.loc[sample.zone.eq("outside")]),
+            }
+            for family in CHOICES:
+                for zone in ["heart", "edge", "outside"]:
+                    g = (
+                        global_groups.loc[(hand, family, zone)]
+                        if (hand, family, zone) in global_groups.index
+                        else None
+                    )
+                    prior = (
+                        float(g["sum"] / g["count"])
+                        if g is not None
+                        else float(global_zone.get(zone, eligible.offered.mean()))
+                    )
+                    b = (
+                        broad.loc[(bid, hand, family, zone)]
+                        if (bid, hand, family, zone) in broad.index
+                        else None
+                    )
+                    n, offers = (int(b["count"]), int(b["sum"])) if b is not None else (0, 0)
+                    base_rate = (offers + 30 * prior) / (n + 30)
+                    for balls in range(4):
+                        for strikes in range(3):
+                            key = (bid, hand, balls, strikes, family, zone)
+                            c = cells.loc[key] if key in cells.index else None
+                            cn, co = (int(c["count"]), int(c["sum"])) if c is not None else (0, 0)
+                            profiles["|".join(map(str, key))] = {
+                                "probability": (co + 20 * base_rate) / (cn + 20),
+                                "pitches": cn,
+                                "swings": co,
+                                "broader_pitches": n,
+                            }
+    return {
+        "profiles": profiles,
+        "summaries": summaries,
+        "method": "Hitter/throwing-hand/family/zone prior (30 pitches), then count-cell shrinkage (20 pitches)",
+        "eligible_pitches": len(eligible),
+    }
+
+
 def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
     frame = (
         history.loc[history.game_type.eq("R") & history.game_date.lt(cutoff)]
@@ -217,6 +297,7 @@ def prepare_team_simulation(history, lineup, pitchers, cutoff="2026-09-01"):
         "matchups": matchup_models,
         "usage": usage,
         "direct_matchups": matchup_totals,
+        "swing_behavior": prepare_swing_behavior(located, lineup),
         "model": {
             "cutoff": cutoff,
             "last_game": sequence_model["last_game"],

@@ -61,3 +61,58 @@ test('waiting changes actual pitches per PA without inventing an outcome bonus',
  assert.equal(patient.records.reduce((n,r)=>n+r.pitches.length,0),6);
  assert.equal(patient.runs,balanced.runs);
 });
+function behaviorData(){const d=data();d.swing_behavior={profiles:{}};for(const h of d.lineup)for(let b=0;b<4;b++)for(let s=0;s<3;s++)for(const f of ['Fastball','Breaking ball'])for(const zone of ['heart','edge','outside'])d.swing_behavior.profiles[`${h.id}|R|${b}|${s}|${f}|${zone}`]={probability:zone==='outside'?.25:.65,pitches:20};return d;}
+test('presets adjust observed swing odds without perfect zone recognition or contact bonuses',()=>{
+ const d=behaviorData(),p=d.pitchers[0],h=d.lineup[0],count={balls:0,strikes:0,previous:null};
+ const decision=id=>S.chooseAction(d,p,h,count,0,{preset:id});
+ const rate=(id,family,zone)=>S.swingProbability(d,p,h,count,0,decision(id),family,zone).probability;
+ assert.equal(rate('normal','Fastball','outside'),.25);
+ assert.equal(rate('normal','Fastball','heart'),.65);
+ assert.ok(rate('attack_early','Fastball','heart')>.65);
+ assert.equal(rate('attack_early','Fastball','outside'),.25);
+ assert.ok(rate('fastballs','Fastball','heart')>.65);
+ assert.ok(rate('fastballs','Breaking ball','edge')<.65);
+ assert.ok(rate('work_count','Fastball','outside')>0);
+ assert.ok(rate('work_count','Fastball','outside')<.25);
+ assert.equal(rate('take_first','Fastball','heart'),0);
+ // A future pitch and its result are not inputs to the chosen instruction.
+ const before=decision('breaking');delete d.matchups;delete d.outcomes;
+ assert.deepEqual(decision('breaking'),before);
+});
+test('first-pitch hunts and two-strike fallbacks end at the intended count',()=>{
+ const d=behaviorData(),p=d.pitchers[0],h=d.lineup[0],c={balls:0,strikes:0};
+ const first=S.chooseAction(d,p,h,c,0,{preset:'first_fastball'});
+ const second=S.chooseAction(d,p,h,{...c,strikes:1},1,{preset:'first_fastball'});
+ assert.equal(first.action,'Fastball');assert.equal(second.action,'swing');
+ assert.equal(S.swingProbability(d,p,h,{...c,strikes:1},1,second,'Fastball','heart').probability,.65);
+ for(const pr of S.presets){const count={balls:1,strikes:2},decision=S.chooseAction(d,p,h,count,3,{preset:pr.id});
+ assert.equal(decision.action,'swing');assert.equal(S.swingProbability(d,p,h,count,3,decision,'Fastball','outside').probability,.25);}
+});
+test('appearance schedules follow each hitter, including walks and fourth-plus inheritance',()=>{
+ const d=behaviorData();for(const cell of Object.values(d.swing_behavior.profiles))cell.probability=1;
+ const schedule={defaultPreset:'normal',byPA:{1:'take_first',2:'fastballs','4plus':'take_first'}};
+ const t={2:schedule,3:S.defaultSchedule(),4:S.defaultSchedule()},before=JSON.stringify(t);
+ const g=S.simulate(d,{pitcherId:1,tendencies:t,innings:9,seed:8});
+ const a=g.records.filter(r=>r.hitterId===2),b=g.records.filter(r=>r.hitterId===3);
+ assert.deepEqual(a.slice(0,5).map(r=>[r.appearance,r.preset]),[[1,'take_first'],[2,'fastballs'],[3,'normal'],[4,'take_first'],[5,'take_first']]);
+ assert.equal(a[0].pitches[0].swung,false);assert.equal(a[1].pitches.length,1);
+ assert.equal(b[0].preset,'normal');assert.equal(JSON.stringify(t),before);
+ assert.throws(()=>S.forAppearance({defaultPreset:'unknown'},1),/Unknown hitter preset/);
+});
+test('preset simulation rejects missing behavior data rather than silently using perfect recognition',()=>{
+ const d=data();assert.throws(()=>S.simulate(d,{pitcherId:1,tendencies:{2:S.defaultSchedule()},innings:1}),/Rebuild/);
+});
+test('a walk consumes a scheduled appearance just like a hit or strikeout',()=>{
+ const d=behaviorData();d.locations['1|R|Fastball']=[[0,.5,95,'FF','heart'],[2,.5,95,'FF','outside'],[2,.5,95,'FF','outside'],[2,.5,95,'FF','outside']];
+ for(const [key,c] of Object.entries(d.swing_behavior.profiles))c.probability=key.endsWith('outside')?0:1;
+ const plan={defaultPreset:'normal',byPA:{1:'take_first',2:'work_count'}};
+ const g=S.simulate(d,{pitcherId:1,tendencies:Object.fromEntries(d.lineup.map(h=>[h.id,plan])),innings:9,seed:5});
+ assert.ok(g.records.some(r=>r.terminal==='walk'));
+ for(const h of d.lineup){const records=g.records.filter(r=>r.hitterId===h.id);assert.equal(records[1].preset,'work_count');assert.deepEqual(records.map(r=>r.appearance),records.map((_,i)=>i+1));}
+});
+test('custom rules replace the stored preset rather than accidentally stacking multipliers',()=>{
+ const d=behaviorData(),p=d.pitchers[0],h=d.lineup[0],count={balls:0,strikes:0};
+ const decision=S.chooseAction(d,p,h,count,0,{preset:'fastballs',advanced:{base:S.defaultPlan(),byCount:{}}});
+ assert.equal(decision.custom,true);
+ assert.equal(S.swingProbability(d,p,h,count,0,decision,'Fastball','heart').probability,.65);
+});

@@ -1,12 +1,14 @@
-# Dodgers vs. Padres: generated at-bat prototype
+# Dodgers–Padres matchup lab
 
-## Current direction
+## Current interface
 
-The main screen is now a playable **Dodgers lineup against Padres pitching** simulator. It generates pitches and outcomes rather than replaying recorded at-bats. The earlier historical replay and research pages remain accessible from the sidebar.
+The main screen opens the pitch-by-pitch game. The bright **Manager Mode / Sim** button at the top right opens the offensive inning simulator; **Back to pitch-by-pitch** returns. No hidden tab navigation is required. Both views use an approximately 1100px content width, with controls that adapt to smaller screens. Secondary explanations and lineup tables are expandable. Browser visual validation remains separate from DOM checks.
 
-The player starts at 0–0, chooses Take, Attack zone, Sit fastball, Sit offspeed, or Sit breaking, watches the pitch, and continues until a walk, strikeout, or ball in play ends the at-bat. Next hitter advances through the nine-player Dodgers lineup. The separate Auto-sim tab evaluates each hitter’s configured decision rules before each pitch, then plays 1, 3, or 9 offensive innings and opens a results review. Manual play has no managerial controls. Pitcher arsenal is on the left; the next-pitch forecast and an approach's estimated hit/foul/miss chances are on the right. Hovering or focusing a different approach previews its estimated chances before committing.
+Manual play is unchanged: Start, Take, Attack zone, or focus on a pitch family. Its recognition rules remain deliberately idealized. Manager mode now uses observed offers and chases rather than that manual recognition rule. Generated outcomes are not historical replays. The original issue #20 replay and research pages remain in the sidebar.
 
-This is a memory-only prototype. Reloading resets the game. The field's flight animation is illustrative; the endpoints come from sampled historical plate locations. Generated results are not real game results.
+Manager mode's main interaction is: choose a hitter, choose a default approach, optionally override their 1st, 2nd, 3rd and 4th-or-later plate appearances, then simulate 1, 3 or 9 offensive innings. Walks consume a scheduled appearance. An unassigned trip inherits the current default. Every hitter counts their own appearances, independently of innings and the rest of the lineup. Copy schedule preserves individual statistical baselines. Reset only resets the selected hitter. Changes are memory-only and reset on reload/mode switch.
+
+Eight shared presets are available: Normal approach, Attack early, Hunt first-pitch fastball, Hunt fastballs, Sit breaking ball, Work the count, Take first pitch, and Wait for your breaking ball. Plain-language cues explain each instruction. Advanced probability and count controls remain collapsed; enabling custom rules explicitly replaces the selected hitter's presets for every trip, and disabling them restores the schedule. Custom rules still use observed swing probabilities.
 
 ## Real team context
 
@@ -16,7 +18,7 @@ Training uses full Statcast exports of Dodgers batting and the three Padres pitc
 
 Even these rivals have sparse direct samples. Before the cutoff, King has 36 pitches against Ohtani and 43 against Freeman; some other pairings have none. The screen shows direct pitches and swings separately from the larger hitter and pitcher outcome samples. It does not pretend every matchup has enough head-to-head history.
 
-## What is measured, estimated, and a game rule
+## Statistical inputs
 
 **Pitch family:** the earlier count/side/previous-family model, with blending strengths 20/20/40, supplies a probability distribution. Families absent from that pitcher's observed arsenal against the batting side are excluded and probabilities renormalized. The first pitch has no previous-family effect. This is an experimental forecast, not a guarantee or an individually validated pitch-recognition model.
 
@@ -26,56 +28,45 @@ Even these rivals have sparse direct samples. Before the cutoff, King has 36 pit
 
 **Swing outcomes:** classify eligible historical swings as miss, foul, caught foul tip, single, double, triple, home run, in-play out, or other non-hit ball in play. Group by actual pitch family and location (middle / edge / outside). The pitcher's outcomes against that batting side and the hitter's outcomes against that throwing hand each blend toward the broader family/location distribution with strength 30; average those two estimates. Missed-bunt and foul-bunt codes are excluded. Fair/in-play bunts cannot all be identified from these loaded columns and may remain in the hit-into-play outcomes; these are not bunts-free swing rates. Direct matchup counts are contextual and do not replace those broader estimates.
 
-**Approach:** a disclosed gameplay rule, because Statcast does not record the pitch a batter expected. Attack zone swings at any generated strike. A family-focused approach swings at that family anywhere in the zone, and at other families only in the middle (inner two-thirds horizontally, middle 60% vertically). Take never swings. Thus a hitter sitting fastball can swing at a middle-zone slider but take an edge slider for a strike. The prototype currently uses idealized zone recognition and does not simulate deceptive early trajectory recognition.
+**Manager swing behavior:** use eligible pitches with valid family/location before the frozen cutoff. Offers use the same eligible swing descriptions as outcome preparation; takes include ball, blocked ball and called strike. Intentional balls, pitchouts, coded bunts, HBP and automatic calls are excluded. Fair bunts cannot all be identified from the loaded columns and may remain among hit-into-play records. Summary rates show raw offers/eligible pitches for first pitch, in-zone and outside-zone situations by hitter and throwing hand. They are measurements, not claimed mental expectations.
 
-**Calls:** a taken pitch is a strike if its center is inside the illustrated zone, otherwise a ball. This is a simplified game rule, not a prediction of a human umpire's call or a complete ABS implementation.
+The count/family/location swing model first blends each hitter's throwing-hand/family/location sample toward the available throwing-hand/family/location pool with strength 30. A count cell then blends toward that hitter estimate with strength 20. Each stored cell includes its observed numerator, denominator and broader sample. Empty cells use broader history rather than fabricated personal certainty. The available pool contains the focused Dodgers/Padres data, not a representative entire-league sample. First-pitch summaries mean a 0–0 count in this dataset.
 
-**Hit chance:** integrate the next-family probabilities, sampled location distribution, approach's swing rule and historical swing-outcome estimates. The displayed percentage is an estimated chance of a hit on the next generated pitch, including possible takes. A correct family guess does not receive an invented hit bonus; a wrong guess does not receive an invented timing penalty. Actual pitch families and locations can have different observed results. These are not measured causal effects of anticipation and are not calibrated probabilities for the user's personal batting ability.
+**Preset effects:** the instruction is resolved before drawing each pitch. The sampled family/location then determines an offer probability conditional on that observation; swings remain stochastic. Normal preserves the measured probability. Other presets multiply its odds by declared factors (see [preset specification](hitter-presets.md)). These factors are simulation assumptions, not fitted coaching effects. They never multiply hit/contact probability. All ordinary presets return to the normal offer probabilities with two strikes; Take first pitch and first-pitch hunting only affect pitch one. No preset guarantees a foul, an in-zone swing, or an out-of-zone take.
 
-Regular fouls cannot produce strike three. Caught foul tips can. Four balls walk; three strikes end the at-bat. The simplified innings rules below model scoring; fatigue, HBP, defensive alignments and a complete opposing-team game remain outside this prototype. Every non-hit ball in play is treated as one out, including rare other in-play events. This deliberately simplifies real errors and fielder’s choices.
+**Manual recognition:** Attack zone swings at generated strikes; family focus swings on that family inside the zone and protects the middle against other families. Take never swings. Taken calls use the pitch center inside the illustrated zone. No umpire/deception model or personal timing skill is inferred. Caught foul tips may end an at-bat with strike three; ordinary two-strike fouls keep it alive.
 
-## Reproduce and try
+## Offensive innings and review
 
-From the issue worktree, install the repository's locked dependencies, then:
+The same selected pitcher faces the lineup throughout. Singles advance all runners one base, doubles two; triples clear existing runners and put the batter at third; home runs score everyone. Walks advance forced runners. Every other terminal result is one out. Outs hold runners; three outs clear bases. Fatigue, bullpen, HBP, errors, sacrifices, steals, double plays and opposing offense are omitted. This is not a full MLB game.
+
+Results report completed PA, pitches/PA including walks, hits, walks, strikeouts, runs and whiffs by hitter. Runs belong to the runner who scores. In-zone whiffs use in-zone swings; target-family whiffs use actual offers at the family selected by the instruction. Fouls/foul tips are contact. No eligible swings means an unavailable rate. The approach summary adds chases/outside pitches and called strikes; an expandable ledger records the instruction, hitter trip, pitch count and result of every PA. Different hitters and situations can populate different approach groups, so this table is descriptive, not a causal ranking.
+
+After the displayed run, 200 paired repeats compare the whole configured schedule against every hitter's Normal approach, using the same seed set. Report expected runs, the paired difference and aggregated behavioral rates (pitches/PA, walks/PA, hits/PA, chase rate). Ratios use pooled numerators/denominators. Divergent choices can change subsequent counts and pitch sequences. Intervals cover Monte Carlo noise only, not model error. Settings edits mark the last result as stale; cancellation leaves any completed single-run result but labels an unfinished estimate.
+
+## Evidence and limits
+
+Preset names describe your instruction, not a verified current philosophy of the named hitter. Historical manager/player examples and exact intervention factors are in [the preset specification](hitter-presets.md). No source provides the numerical strategy multipliers.
+
+The earlier ideal-recognition manager model produced implausibly high runs/walks. The current observed-offer model eliminates that particular assumption, but has not been calibrated on held-out games. In the reproducible 25-seed check, Normal averaged 3.76 / 4.76 / 5.88 runs over nine offensive innings against King / Ray / Pivetta. Patient presets can still create excessive walk rates. Plausible-looking totals are not independent validation. Outcome blending, location sampling and fixed scoring remain approximations; do not present these runs as validated MLB run expectancy or proof of real coaching effects.
+
+## Reproduce and validate
 
 ```bash
+python -m pip install -r requirements-lock.txt
 python scripts/prepare_team_simulator.py
 python scripts/build_team_simulator.py
-python -m streamlit run app.py
+python -m streamlit run app.py --server.port 8510
+npm ci --ignore-scripts
+npm test
+pytest
+node scripts/evaluate_hitter_presets.mjs > data/processed/preset-evaluation.json
 ```
 
-Preparation downloads the official boxscore/handedness metadata and twelve small full CSV exports (about 6 MB compressed in the development check). It caches them under `data/raw/team_sim/`. The builder writes `data/processed/team-simulator.json`. Its source list records URLs, retrieval timestamps and decompressed CSV checksums. An optional `--include-broader-context` builder flag adds the separate broader pitch-context cache; the default demo is the reproducible, focused two-team dataset.
+The first preparation downloads official lineup/handedness metadata and focused Statcast exports under ignored `data/raw/team_sim/`. The builder writes ignored `data/processed/team-simulator.json`, including source URLs, timestamps and decompressed checksums. Rerun the builder after updating to presets; older prepared models show a rebuild instruction in Manager mode. Optional `--include-broader-context` includes the separately cached context exports. `?seed=42` makes a fixed action/settings sequence reproducible.
 
-Main view: `http://127.0.0.1:8510`. Choose a pitcher, start an at-bat and compare approaches. The top-level research navigation has moved off the game canvas into the sidebar. A reusable historical replay remains there.
+Validation: Python tests cover cutoff isolation, observed-arsenal constraints, outcome normalization, swing denominators/smoothing and excluded decisions. Node tests cover offers/chases, preset fallbacks, schedule inheritance, walk counting, scoring conservation and review denominators. Actual HTML/event checks in jsdom exercise manual play, manager editing, per-PA assignments, copying/reset, simulation, comparison and cancellation. Streamlit AppTest clicks the visible Manager button and returns. The evaluation script checks all eight presets × three pitchers × 25 seeds (600 nine-inning simulations), including runner conservation and per-hitter appearance numbering. Full browser/mobile rendering and independent statistical calibration remain unverified.
 
-The two independent HTML screens are `pitch_game.html` and `auto_sim.html`, embedded by `team_game_prototype.py`. `?seed=42` makes the same settings and action sequence repeatable. Both tabs share frozen statistical data, but do not share mutable game state.
+## Submission scope
 
-## Verification and next step
-
-- The Python suite passed 219 tests with one skipped; six new checks cover the frozen training cutoff, lack of next-pitch label leakage, normalized outcome distributions, observed-arsenal constraints, and location regions.
-- A JavaScript state probe played 675 generated at-bats across all three pitchers, all nine hitters and all five approaches. It also checked normal two-strike fouls, strike three, ball four, and middle-versus-edge behavior for a non-preferred family. This verifies mechanics, not statistical calibration or player enjoyment.
-- Streamlit's harness loads the new main route and the retained historical replay without exceptions. JavaScript syntax and the SVG field render were checked. Browser automation remained unavailable, so full browser/mobile presentation and animation feel still need the user's play-through.
-
-The next decision is whether the approach feels right: Attack zone versus sitting on a family should change which pitches the hitter offers at. If the intended mechanic instead needs pitch deception or a true late-recognition penalty, that requires an explicit simulation assumption or a separately validated model; the current data cannot identify what the batter expected.
-
-## Submission review
-
-The historical replay substantially covers issue #20; the generated team simulator is a separately disclosed extension approved during development. Submit as a draft for methodology/integration review, leaving #20 open until maintainers accept the scope and browser checks. Submission review corrected clean-output-directory creation, optional broader-source provenance, and the bunt exclusion wording. Outcome percentages remain heuristic estimates without independent calibration.
-
-## Focused hitter tendencies and scoring
-
-Each hitter has defaults and optional complete overrides for any balls/strikes count. Controls are minimum estimated strike probability, family target (including most likely family), minimum target-family probability and below-threshold fallback, take first pitch, minimum pitches to see, and two-strike protection. Count overrides remain independent after editing; clearing one restores inheritance.
-
-Decision precedence: two-strike protection, forced waiting, strike threshold, family threshold/fallback. Protection swings at the full zone and overrides the other gates. A family focus protects the middle against other families, as in manual play. Protection does not guarantee fouls or better contact. Strike probability integrates the forecast family mix with count/side-conditioned historical locations before the next pitch is drawn. Thresholds are model probabilities, not calibrated perceptual confidence. Selected pitcher handedness and each hitter’s batting side condition the underlying samples; separate handedness strategy sheets are outside this version.
-
-Choose 1, 3, or 9 **offensive innings**, against the same selected pitcher with no fatigue or bullpen changes. Batters cycle through the lineup until three outs per inning. A single advances every runner one base; a double two; a triple clears existing runners and puts the batter on third; a home run scores everybody. Walks advance only forced runners. Ordinary outs hold runners; the third out clears the bases. Every non-hit ball in play is one out. Steals, double plays, errors, sacrifices and opposing offense are omitted. This is not a full MLB game or a win-probability model.
-
-The result review reports completed plate appearances (PA), pitches, pitches/PA including walks, runs scored, hits, walks, strikeouts, and swing-and-miss counts. In-zone whiffs use in-zone swings as their denominator. Target-family whiffs use only actual swings on a family selected with a family-focus action; they do not claim knowledge of a real hitter’s expectation. Generic Attack zone swings do not enter the target-family denominator. Foul tips are contact, not misses. Runs are credited to the runner who scores, not automatically to the current batter. Zero eligible swings display an unavailable rate, not a false zero-success rate. The displayed approach is taken from the actions actually used in the recorded PAs, including Mixed when appropriate.
-
-After a simulation, 200 seeded repeats estimate expected runs for the configured plan. Another 200 runs use balanced defaults with the same seeds. The paired difference and its Monte Carlo interval show effects within this model. Divergent decisions can change subsequent counts and random consumption; paired seeds do not imply identical pitch sequences. These intervals do not cover model error or establish causal coaching effects. Editing settings marks displayed results as stale. Cancelling stops pending estimates; any completed single-game result remains explicitly separate.
-
-Run `npm ci --ignore-scripts` then `npm test` for engine, scoring, review and actual-HTML DOM/event checks. These run in CI. The DOM checks use jsdom rather than fabricated missing elements, exercising Start, Take, Swing, Next hitter, per-count settings, full auto-sim, comparison and cancellation. They do not establish browser rendering or animation quality. Streamlit AppTest verifies both tabs. Full browser/mobile validation remains outstanding because browser automation was unavailable.
-
-### Two-mode validation finding
-
-A 25-seed, nine-offensive-inning check per pitcher compared balanced, first-pitch take, and a selective probability-gated plan. All 225 simulations completed. Balanced means ranged from 13.8 to 17.88 runs; the selective plan ranged from 53.08 to 66.92. These implausible levels expose ideal zone recognition and an uncalibrated outcome blend, rather than establishing a strong real strategy. The UI explicitly warns against treating the totals as MLB run expectancy. A realistic recognition/chase model and held-out game-level calibration are required before making performance claims; no arbitrary penalty was added merely to force plausible totals.
+Draft PR #26 contains the original historical replay for #20 plus the user-approved generated simulator extension. Keep it draft and leave #20 open until maintainers accept scope/integration. Do not equate a working interaction demo with a validated baseball forecasting product.

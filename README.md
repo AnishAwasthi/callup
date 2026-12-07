@@ -29,7 +29,7 @@ python scripts/build_team_simulator.py
 python -m streamlit run app.py
 ```
 
-The game is the main screen. Work through a real Dodgers lineup against Padres pitching with Take, Attack zone, and pitch-family approaches. Use the Pitch-by-pitch tab for manual play. In the separate Auto-sim tab, set each hitter’s probability thresholds, family target, first-pitch/waiting rules and two-strike protection, with optional count-specific overrides. Simulate 1, 3, or 9 offensive innings and compare with balanced defaults. The review shows pitches/PA, hits, walks, strikeouts, misses, runs and a 200-repeat expected-runs estimate. Fixed baserunner rules are disclosed; this is not a full opposing-team game. Each pitch is generated from earlier tendencies; hit/foul/miss chances use observed hitter and pitcher outcomes. [Rules, data, and prototype notes](docs/team-simulator.md) distinguish measured statistics from gameplay assumptions. Research pages and the earlier replay remain in the sidebar.
+The game is the main screen. Play through the Dodgers lineup against Padres pitchers, or click **Manager Mode / Sim** at the top right. Manager mode offers eight plain-language hitting presets per hitter, with optional 1st/2nd/3rd/4th-onward plate-appearance overrides. Simulate offensive innings, inspect the instruction and outcome of each PA, and compare the schedule with each hitter's observed normal approach. Numerical rules are under Advanced. Swing/chase baselines are measured; preset effects and scoring remain experimental assumptions. [Rules and preparation](docs/team-simulator.md) · [Preset specification and evidence](docs/hitter-presets.md). Research pages and historical replay remain in the sidebar.
 
 ## Historical at-bat replay (research)
 

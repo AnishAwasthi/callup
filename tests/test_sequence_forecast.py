@@ -89,3 +89,53 @@ def test_team_model_uses_only_observed_arsenal_and_normalized_swing_rates():
 )
 def test_generated_location_regions(x, z, expected):
     assert location_zone(x, z) == expected
+
+
+def test_swing_behavior_denominators_smoothing_and_cutoff():
+    frame = history_fixture()
+    lineup = [{"id": 2, "name": "Hitter", "side": "R"}]
+    pitchers = [{"id": 1, "name": "Pitcher", "hand": "R"}]
+    bundle = prepare_team_simulation(frame, lineup, pitchers)
+    behavior = bundle["swing_behavior"]
+    assert behavior["summaries"]["2|R"]["first_pitch"] == {"pitches": 10, "swings": 8}
+    assert behavior["summaries"]["2|L"]["all"]["pitches"] == 0
+    cell = behavior["profiles"]["2|R|0|0|Fastball|heart"]
+    assert cell["pitches"] == 6
+    assert cell["swings"] == 4
+    assert cell["probability"] == pytest.approx(2 / 3)
+    sparse = behavior["profiles"]["2|R|3|2|Fastball|heart"]
+    assert sparse["pitches"] == 0
+    assert sparse["broader_pitches"] == 6
+    assert sparse["probability"] == pytest.approx(2 / 3)
+    future = frame.assign(game_date="2026-09-02", game_pk=999, description="ball")
+    with_future = prepare_team_simulation(pd.concat([frame, future]), lineup, pitchers)
+    assert with_future["swing_behavior"] == behavior
+    assert all(0 <= c["probability"] <= 1 for c in behavior["profiles"].values())
+
+
+def test_swing_behavior_excludes_non_decisions_and_counts_chases():
+    from callup.team_simulation import prepare_swing_behavior
+
+    rows = pd.DataFrame(
+        {
+            "description": [
+                "ball",
+                "called_strike",
+                "swinging_strike",
+                "hit_by_pitch",
+                "intent_ball",
+                "foul_bunt",
+                "foul_pitchout",
+            ],
+            "result": [None, None, "miss", None, None, None, "foul"],
+            "p_throws": ["R"] * 7,
+            "batter": [2] * 7,
+            "family": ["Fastball"] * 7,
+            "zone": ["outside"] * 7,
+            "balls": [0] * 7,
+            "strikes": [0] * 7,
+        }
+    )
+    b = prepare_swing_behavior(rows, [{"id": 2}])
+    assert b["summaries"]["2|R"]["outside"] == {"pitches": 3, "swings": 1}
+    assert b["eligible_pitches"] == 3

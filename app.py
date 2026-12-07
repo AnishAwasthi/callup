@@ -362,11 +362,17 @@ def show_game_screen():
     """The generated game keeps its own dark styling; other workspaces stay in the sidebar."""
     st.markdown(
         """<style>.stApp,[data-testid=stHeader]{background:#0b101b}
-    .block-container{max-width:1480px;padding:.35rem .6rem 0}
-    [data-testid=stSidebar]{background:#141e2c;color:#eef4fc}
-    [data-testid=stSidebar] p,[data-testid=stSidebar] label,[data-testid=stSidebar] h1{color:#c8d5e6}
-    [data-testid=stSidebar] button{background:#1d2b3e;color:#edf4ff;border-color:#3b5269}
-    [data-testid=stSidebarCollapsedControl] button{color:#c8d5e6}</style>""",
+        [data-testid=stHeader]{height:2rem}
+        .block-container{max-width:1140px;padding:2.25rem .4rem 0}
+        [data-testid=stMainBlockContainer]>[data-testid=stVerticalBlock]{gap:.5rem}
+        [data-testid=stSidebar]{background:#141e2c;color:#eef4fc}
+        [data-testid=stSidebar] p,[data-testid=stSidebar] label,[data-testid=stSidebar] h1{color:#c8d5e6}
+        [data-testid=stSidebar] button{background:#1d2b3e;color:#edf4ff;border-color:#3b5269}
+        [data-testid=stSidebarCollapsedControl] button{color:#c8d5e6}
+        [data-baseweb=tab-list]{gap:.5rem;background:#141e2c;border-radius:8px;padding:4px}
+        [data-baseweb=tab]{color:#c8d5e6;padding:8px 14px;font-weight:700}
+        [data-baseweb=tab][aria-selected=true]{color:#bcf76b;background:#263327;border-radius:6px}
+        [data-baseweb=tab-highlight]{background:#bcf76b}</style>""",
         unsafe_allow_html=True,
     )
     with st.sidebar:
