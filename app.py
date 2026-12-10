@@ -24,6 +24,7 @@ from dashboard_analytics import (
 )
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, TEAL, hero, masthead, strip, theme
+from dashboard_what_changed import show_what_changed
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
@@ -493,6 +494,7 @@ PAGES = [
     "MLB Players",
     "Compare Players",
     "Pitch Intelligence",
+    "What Changed?",
     "Model & Methodology",
 ]
 
@@ -611,7 +613,7 @@ def main():
     page = st.session_state.site_page
     masthead(page)
     # Native buttons avoid hidden navigation, custom JS, and iframe routing.
-    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.15, 1.25, 1.5, 1.65]), PAGES, strict=False):
+    for col, label in zip(st.columns([0.8, 1.25, 1.25, 1.15, 1.25, 1.5, 1.35, 1.65]), PAGES, strict=True):
         col.button(
             label,
             key=f"nav_{label}",
@@ -622,6 +624,11 @@ def main():
         )
     if page == "MLB Players":
         show_mlb_players()
+        st.button("Return to Home", key="footer_home", on_click=navigate, args=("Home",))
+        return
+    if page == "What Changed?":
+        with st.container(key="what_changed_page"):
+            show_what_changed()
         st.button("Return to Home", key="footer_home", on_click=navigate, args=("Home",))
         return
     try:

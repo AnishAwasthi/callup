@@ -92,3 +92,31 @@ The Streamlit dashboard lets users select a player and season to view AAA hittin
 3. Open the local URL displayed in the terminal.
 
 The dashboard uses `data/shared/processed/hitter_seasons.csv`. Optional basic hitting statistics are loaded from `data/processed/features_basic.csv` when available.
+
+### What Changed? (Issue #23)
+
+From the repository root, run the following with Python 3.13.
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements-lock.txt
+.venv/bin/python -m streamlit run app.py
+```
+
+Open the local URL printed by Streamlit and select **What Changed?** in the top navigation. The checkout provides the pitch records at `data/shared/pitches/mlb_2024.csv.gz` and the same-day game order at `validation/references/what_changed_judge_2024_game_order.csv`. The website’s Home page also uses `data/shared/processed/hitter_seasons.csv`. The demo requires no additional downloads, generated features, or teammate branches.
+
+The demo opens on April 26, 2024 and compares Aaron Judge’s last 50 completed MLB plate appearances through that date with the preceding 50. Change **Compare through** to explore another stretch. July 31, 2024 demonstrates the “no clear explanation” outcome. Expand the example plate appearances to see their recorded pitch sequences.
+
+In the default example, Judge’s batting average fell from .243 to .136 and his strikeout rate rose from 16% to 42%. Breaking balls made up 42.2% of pitches in the prior stretch and 38.8% in the recent stretch. His miss rate against them rose from 9 of 30 swings to 17 of 33.
+
+The comparison uses the existing Pitch Intelligence reader, swing labels, and strike-zone geometry as the integration point for #19. It applies #17’s short-term trends framing to observed results. The example sequences use game ID and at-bat number, the Statcast keys available to #26’s historical replay.
+
+The small game-order file records MLB’s official game numbers for the three dates when Judge appears in two games in this snapshot. The page orders by snapshot game date, official game number on those dates, then at-bat number. A replacement snapshot with additional same-day games would require matching schedule rows. The page reports missing order instead of guessing from game IDs. [2024 Yankees schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&teamId=147&startDate=2024-03-20&endDate=2024-10-01)
+
+The cutoff includes the entire selected game date. Each PA must have a continuous recorded sequence and one recognized completion on its final row. The page removes identical records, reports excluded PAs, and stops if missing identifiers, invalid dates, or missing same-day schedule order make the sequence indeterminate. The pitch snapshot cannot reveal PAs or games that are wholly absent, and it lacks the official scoring detail needed to reassign PAs after a mid-count batter substitution. The comparison is specific to the 2024 MLB snapshot, whose recorded dates for Judge run from March 28 to September 28.
+
+Batting average uses hits per official AB and strikeout rate uses strikeouts per completed PA. Pitch share uses identifiable pitches, including the other/unclassified family. Automatic balls and strikes may complete a PA and are excluded from pitch counts. An unknown pitch result can contribute to pitch mix and location when a pitch type is present. It contributes to swing metrics only when the swing result is known. Foul tips are contact under the project’s swing taxonomy and can still produce a recorded strikeout.
+
+Out-of-zone frequency uses the recorded front-of-plate pitch center, plate width, and the recorded vertical bounds for that pitch. Exact edges count as inside. Chase rate uses only located outside pitches with a known swing result. Miss rate also includes classified swings without location. The displayed cutoffs describe observed differences and do not estimate statistical significance. [Statcast CSV documentation](https://baseballsavant.mlb.com/csv-docs)
+
+Run the feature checks with `.venv/bin/python -m pytest tests/test_what_changed.py tests/test_what_changed_audit.py`.
