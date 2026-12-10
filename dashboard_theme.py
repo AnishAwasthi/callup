@@ -104,11 +104,13 @@ def compact_table(frame):
 
 
 def masthead(section):
-    brand, nav, credit = st.columns([1.15, 2.1, 1.2], gap="small")
+    brand, nav, credit = st.columns([1.0, 3.2, 1.2], gap="small")
     brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
     with nav:
         for col, label in zip(
-            st.columns(3, gap="small"), ["Players", "Compare", "Research"], strict=True
+            st.columns(4, gap="small"),
+            ["Players", "MLB Lookup", "Compare", "Research"],
+            strict=True,
         ):
             col.button(
                 label.upper(),

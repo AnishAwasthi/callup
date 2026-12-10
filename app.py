@@ -18,6 +18,7 @@ from dashboard_analytics import (
 )
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, compact_table, masthead, strip, theme
+from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
 BASIC = ["aaa_pa", "aaa_ab", "aaa_hits", "batting_avg", "aaa_hr", "aaa_bb", "aaa_k"]
@@ -319,6 +320,9 @@ def main():
     )
     theme()
     page = masthead(st.session_state.get("workspace", "Players"))
+    if page == "MLB Lookup":
+        show_mlb_players()
+        return
     try:
         df = cached_data(data_signature())
     except (OSError, ValueError, pd.errors.ParserError) as error:
