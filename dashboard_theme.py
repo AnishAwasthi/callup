@@ -1,62 +1,124 @@
-"""CallUp's original scorecard-inspired identity; no external assets."""
+"""CallUp presentation, with no changes to research data."""
 
 from html import escape
 
 import streamlit as st
 
-INK = "#18334f"
-TEAL = "#21568a"  # primary chart series, retained API name
-BLUE = "#21568a"
-RED = "#a55039"
-COLORS = ["#21568a", "#a55039", "#46705d", "#9b7843"]
-LOGO = """<svg viewBox="0 0 64 64" width="55" height="55" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#18334f"/><path d="M32 9L54 31 32 54 10 31Z" fill="none" stroke="#f6f1e5" stroke-width="1.4"/><path d="M22 30L32 19 42 30M32 19V44" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 13Q3 32 14 51M50 13Q61 32 50 51" fill="none" stroke="#d29b7c" stroke-width="1.5" stroke-dasharray="2 4"/></svg>"""
-FIELD = """<svg viewBox="0 0 420 270" role="img" aria-label="Original baseball field diagram" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="cu-stripes" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="#64846f" opacity=".16"/></pattern></defs><path d="M210 251L22 63Q210 -76 398 63Z" fill="#cbd8c5" stroke="#9cae9b"/><path d="M210 251L22 63Q210 -76 398 63Z" fill="url(#cu-stripes)"/><path d="M210 251L100 141 210 31 320 141Z" fill="#bba581"/><path d="M210 216L135 141 210 66 285 141Z" fill="#a5b99b"/><path d="M210 251L22 63M210 251L398 63" stroke="#fff" stroke-width="2"/><circle cx="210" cy="141" r="19" fill="#bba581"/><path d="M204 140h12" stroke="#fff" stroke-width="2"/><g fill="#fff"><path d="M210 24l7 7-7 7-7-7Z"/><path d="M100 134l7 7-7 7-7-7Z"/><path d="M320 134l7 7-7 7-7-7Z"/><path d="M203 244h14v7l-7 7-7-7Z"/></g></svg>"""
+INK = "#f3f6fb"
+TEAL = "#69aaff"
+BLUE = TEAL
+COLORS = ["#69aaff", "#ff6974", "#59c9ad", "#c4a3ff"]
+STITCH = (
+    '<svg viewBox="0 0 74 64" width="55" height="48" aria-hidden="true"><path d="M5 62 Q9 9 70 5" fill="none" stroke="#eb263b" stroke-width="2.5"/>'
+    + "".join(
+        f'<path d="M{x - 5} {y - 4}l10 8m-9 -10l7 13" stroke="#eb263b" stroke-width="1.7"/>'
+        for x, y in [(9, 43), (15, 31), (24, 21), (35, 14), (48, 9), (61, 6)]
+    )
+    + "</svg>"
+)
 
 
 def theme():
-    st.markdown(
-        """<style>
-    .block-container{max-width:1320px;padding:2rem 2.2rem 2rem}
-    [data-testid="stHeader"]{background:#f8f5ed;}
-    h1,h2{font-family:Georgia,"Times New Roman",serif!important;color:#18334f;letter-spacing:-.025em}
-    h1{font-size:2rem!important;font-weight:700!important;line-height:1.1!important}
-    h2{font-size:1.35rem!important} h3{font-size:1.05rem!important;color:#18334f}
-    .cu-mast{display:flex;justify-content:space-between;align-items:center;padding:0 0 13px;border-bottom:2px solid #18334f;gap:20px}
-    .cu-lockup{display:flex;align-items:center;gap:12px}.cu-brand{font-family:Georgia,serif;font-weight:800;font-size:2rem;letter-spacing:-.055em;line-height:1;color:#18334f}
-    .cu-kicker{font-size:.69rem;letter-spacing:.105em;text-transform:uppercase;font-weight:700;color:#526478}
-    .cu-hero{display:grid;grid-template-columns:1.4fr 1fr;align-items:center;background:#eee8d8;border-block:1px solid #d9d1bf;padding:20px 28px;gap:20px;margin:4px 0 8px}
-    .cu-hero h1{font-size:2.5rem!important;margin:10px 0;padding:0}.cu-hero p{font-size:1.02rem;max-width:520px;color:#33495e;line-height:1.6;margin:0}
-    .cu-hero svg{width:100%;max-height:230px}.cu-player{border-top:1px solid #b5c0c9;border-bottom:1px solid #b5c0c9;padding:16px 0;margin:6px 0 12px}.cu-player h1{margin:4px 0;padding:0}
-    .cu-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));background:#fffdf8;border-block:1px solid #b8c4cc;margin:8px 0 14px}
-    .cu-stat{padding:12px 14px;border-right:1px solid #ddd9ce;min-width:0}.cu-stat:last-child{border-right:0}.cu-stat strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#18334f}.cu-stat small{color:#526478;font-size:.73rem;font-weight:700}
-    [data-testid="stMetric"]{border-bottom:1px solid #c5cbd0;padding:7px 0;background:transparent}[data-testid="stMetricValue"]{font-size:1.35rem;font-variant-numeric:tabular-nums}
-    .stTabs [data-baseweb="tab-list"]{gap:14px;border-bottom:1px solid #c5cbd0;flex-wrap:wrap}.stTabs [data-baseweb="tab"]{font-weight:650;font-size:.88rem}
-    .stButton button,.stDownloadButton button{border-radius:3px;font-weight:600}.stButton button:hover{border-color:#21568a;color:#21568a}.stButton button:focus-visible{outline:2px solid #a55039;outline-offset:2px}
-    [data-testid="stDataFrame"]{border:1px solid #d5d6cd;border-radius:0;overflow:hidden}
-    .cu-footer{border-top:2px solid #18334f;margin-top:36px;padding:18px 0;color:#526478;font-size:.78rem;line-height:1.6}
-    @media(max-width:700px){.block-container{padding:2.5rem 1rem 1rem}.cu-mast{align-items:flex-start;flex-wrap:wrap}.cu-hero{grid-template-columns:1fr;padding:18px}.cu-hero svg{max-height:130px}.cu-hero h1{font-size:1.95rem!important}.cu-stat{padding:9px}.cu-stat strong{font-size:1.2rem}}
-    </style>""",
-        unsafe_allow_html=True,
-    )
-
-
-def masthead(section):
-    st.markdown(
-        f'<div class="cu-mast"><div class="cu-lockup">{LOGO}<div><div class="cu-brand">CallUp</div><div class="cu-kicker">Baseball development &amp; analytics</div></div></div><div class="cu-kicker">{escape(section)} · Research edition</div></div>',
-        unsafe_allow_html=True,
-    )
-
-
-def hero():
-    st.markdown(
-        f'<section class="cu-hero"><div><div class="cu-kicker">From Triple-A to the majors</div><h1>Baseball at the next level.</h1><p>Evaluate hitters, explore the pitches they face and study how Triple-A performance translates to Major League Baseball.</p></div>{FIELD}</section>',
-        unsafe_allow_html=True,
-    )
+    css = """<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Roboto:wght@400;500;600;700&display=swap');
+:root{--cu-bg:#081420;--cu-panel:#0e1c2a;--cu-line:#27394b;--cu-red:#e33b4e;--cu-muted:#a9bacb;--cu-head:'Barlow Condensed','Roboto Condensed','Arial Narrow',sans-serif;--cu-body:Roboto,Arial,sans-serif}
+[data-testid="stAppViewContainer"]{background:var(--cu-bg);color:#f1f5fa;position:relative}
+header[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecoration"],#MainMenu,footer{display:none!important}
+section[data-testid="stMain"]{position:relative}
+.block-container,[data-testid="stMainBlockContainer"]{max-width:1510px!important;padding:1.45rem 2rem 2rem!important}
+[data-testid="stVerticalBlock"]{gap:.85rem}
+[data-testid="stHorizontalBlock"]{align-items:flex-start}
+[data-testid="stAppViewContainer"] p,[data-testid="stWidgetLabel"] p{font-family:var(--cu-body);font-size:.87rem;line-height:1.45}
+[data-testid="stWidgetLabel"] p{font-size:.77rem;font-weight:600;letter-spacing:.02em;margin:0}
+h1,h2,h3{font-family:var(--cu-head)!important;font-weight:700!important;color:#f5f7fb!important;line-height:1.15!important;letter-spacing:.01em}
+h1{font-size:2.1rem!important}h2{font-size:1.65rem!important}h3{font-size:1.32rem!important}
+.cu-brand{display:flex;align-items:center;gap:1px;font:italic 800 2.65rem/1 var(--cu-head);color:#fff;white-space:nowrap}
+.cu-brand svg{width:40px;height:38px}.cu-credit{font:500 .75rem var(--cu-body);text-align:right;text-transform:uppercase;letter-spacing:.08em;padding-top:12px;color:#b9c6d4;white-space:nowrap}
+.cu-rule{border-bottom:1px solid var(--cu-line);margin:0 0 6px}.cu-tagline{font:400 .87rem/1.5 var(--cu-body);color:#b8c7d6;margin:0 0 2px}
+.stButton button{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;min-height:2.5rem;padding:.3rem .65rem;color:#b8c7d6!important;font-weight:600!important}.stButton button p{font:600 1.08rem var(--cu-head)!important;letter-spacing:.05em}.stButton button[kind="primary"]{border-bottom-color:var(--cu-red)!important;color:#fff!important}.stButton button:hover{background:#182b3d!important}
+.st-key-view_player button{background:#b82336!important;border:1px solid #d34052!important;border-radius:4px!important;margin-top:1.46rem;color:white!important}.st-key-view_player button p{font-size:1rem!important}.st-key-view_player button:hover{background:#d32e43!important}
+[data-baseweb="select"]>div{background:#112233!important;border:1px solid #35485c!important;border-radius:4px!important;min-height:38px!important}[data-baseweb="select"] input{font-size:.87rem!important}
+.cu-player{padding:15px 0 16px 16px;margin:5px 0 2px;border-left:3px solid var(--cu-red)}
+.cu-player-kicker{font:600 .67rem var(--cu-body);letter-spacing:.15em;color:#a4b7ca;margin-bottom:6px}
+.cu-name{font:italic 800 clamp(2rem,3vw,2.85rem)/1.05 var(--cu-head)!important;letter-spacing:.015em;text-transform:uppercase;color:#fff!important;margin:0 0 6px!important;padding:0!important;overflow-wrap:anywhere}
+.cu-player span{font:400 .85rem var(--cu-body);color:#b8c7d6;letter-spacing:.01em}
+.cu-section{font:700 1.4rem/1.15 var(--cu-head);letter-spacing:.035em;text-transform:uppercase;color:#f4f7fb;margin:0 0 10px;border-bottom:1px solid var(--cu-line);padding-bottom:10px}
+.cu-subsection{font:600 .75rem/1.4 var(--cu-body);letter-spacing:.045em;text-transform:uppercase;color:#b8c7d6;margin:5px 0 8px}
+.cu-strip{display:grid;grid-template-columns:repeat(var(--stat-count,6),minmax(0,1fr));background:#132437;border-radius:5px;margin:2px 0 14px;overflow:hidden}
+.cu-stat{padding:14px 3px;text-align:center;min-width:0}.cu-stat+.cu-stat{border-left:1px solid #273c50}.cu-stat small{display:block;font:600 .69rem var(--cu-body);color:#b2c3d4;letter-spacing:.045em}.cu-stat strong{display:block;font:700 clamp(1.2rem,1.85vw,1.95rem)/1.15 var(--cu-head);font-variant-numeric:tabular-nums;color:#fff;margin-top:5px}
+.cu-table{width:100%;border-collapse:collapse;font:400 .85rem/1.35 var(--cu-body);margin:0!important}.cu-table th,.cu-table td{padding:8px 5px!important;border:0!important;border-bottom:1px solid #233548!important;background:transparent!important;text-align:left}.cu-table th{color:#c2d0df!important;font-weight:400}.cu-table td{text-align:right;color:#f5f7fa!important;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.cu-table tr:last-child th,.cu-table tr:last-child td{border-bottom:0!important}
+[data-testid="stVerticalBlockBorderWrapper"],[data-testid="stLayoutWrapper"]:has(> [data-testid="stVerticalBlockBorderWrapper"]){border-color:var(--cu-line)!important;border-radius:6px!important}[data-testid="stVerticalBlockBorderWrapper"]{padding:1.1rem!important;background:var(--cu-panel)}
+[data-testid="stExpander"] details{border-color:#2b3e50;border-radius:4px}[data-testid="stExpander"] summary{padding:.55rem .7rem!important}
+[data-testid="stTabs"] [role="tablist"]{gap:1.2rem}[data-testid="stTabs"] [role="tab"]{min-height:38px;font-weight:600}
+.st-key-pitch_panel [data-testid="stVegaLiteChart"]{display:flex;justify-content:center;max-width:100%;overflow-x:auto}
+.cu-zone-panel{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.35fr);align-items:center;gap:18px;background:#112234;border-radius:5px;padding:14px;margin:8px 0 6px}
+.cu-zone-identity{display:flex;align-items:center;gap:12px}.cu-zone{display:grid;grid-template-columns:repeat(5,1fr);width:65px;height:65px;flex:none}.cu-zone span{border:1px solid #42586d}.cu-zone .inner{background:#263b50;border-color:#75899c}.cu-zone .outer{background:#0e1b29}.cu-zone .active{background:#e33b4e;border-color:#ffb2ba}
+.cu-zone-title{font:700 1.03rem var(--cu-head);text-transform:uppercase;color:#c3d2e1;letter-spacing:.04em}.cu-zone-location{font:600 .86rem/1.4 var(--cu-body);color:#f4f6fb;margin:3px 0}.cu-map-caption{font:400 .72rem/1.4 var(--cu-body);color:var(--cu-muted)}.cu-zone-table{font-size:.78rem!important}.cu-zone-table th,.cu-zone-table td{padding:5px 4px!important}.cu-zone-table thead th{font-weight:600;color:#e0e8f2!important;white-space:nowrap;text-align:right}.cu-zone-table thead th:first-child{text-align:left}
+.cu-legend{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;color:#b8c7d6;font:400 .74rem var(--cu-body);margin:0 0 4px}.cu-swatches{display:flex;width:115px;height:9px;overflow:hidden;border-radius:2px}.cu-swatches i{flex:1}.cu-legend-na{display:flex;align-items:center;gap:4px;margin-left:5px}.cu-legend-na i{width:9px;height:9px;background:#172738;border:1px solid #53677b}
+.cu-pred{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}.cu-pred>div{min-height:112px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#132437;border:1px solid #2b4054;border-radius:5px;padding:14px 8px}.cu-pred>div:first-child{background:#321c28;border-color:#713343}.cu-pred>div.missing{background:#132437;border-color:#2b4054}.cu-pred small{font:600 .73rem var(--cu-body);letter-spacing:.035em;text-transform:uppercase;color:#d2dce7}.cu-pred strong{display:block;font:italic 800 2.6rem/1.2 var(--cu-head);color:#fff;margin:5px 0}.cu-pred .missing strong{color:#9bafc4;font-size:2rem}.cu-pred em{font:400 .72rem var(--cu-body);color:#adbed0}
+.cu-footer{border-top:1px solid var(--cu-line);margin-top:20px;padding-top:12px;font:400 .75rem var(--cu-body);color:var(--cu-muted)}
+/* A quiet, consistent layout. Only navigation and selected states use red. */
+.block-container,[data-testid="stMainBlockContainer"]{max-width:1440px!important;padding:1.8rem 2.4rem 3rem!important}
+[data-testid="stVerticalBlock"]{gap:1rem}
+.cu-brand{font-size:2.45rem}.cu-rule{margin:0 0 9px}
+.cu-player{padding:7px 0 7px 15px;margin:5px 0 6px;border-left:3px solid var(--cu-red)}
+.cu-player-kicker{font-size:.68rem;letter-spacing:.10em;margin-bottom:5px}
+.cu-name{font-size:clamp(2rem,3vw,2.7rem)!important;font-style:normal!important;font-weight:800!important;letter-spacing:.025em}
+.cu-player span{font-size:.86rem}
+.cu-section{font-family:var(--cu-body);font-size:1rem;letter-spacing:.01em;text-transform:none;padding:0 0 10px;margin:0 0 4px;border-bottom:1px solid #233548}
+.st-key-overview_stats .cu-section{border:0;padding:0;margin:0 0 8px;color:#becddd;font-size:.8rem;text-transform:uppercase;letter-spacing:.07em}
+.cu-strip{background:#0e1c2a;border:1px solid #26384b;margin:0 0 4px;border-radius:5px}
+.cu-stat{padding:16px 5px}.cu-stat small{font-size:.74rem;letter-spacing:.04em}.cu-stat strong{font:700 clamp(1.4rem,2vw,2rem)/1.15 var(--cu-body);margin-top:7px}
+.cu-subsection{font-size:.73rem;letter-spacing:.065em;color:#b6c5d6;margin:3px 0 4px}.cu-supporting{padding-top:16px;border-top:1px solid #293a4b;margin-top:10px}
+.cu-table{font-size:.88rem}.cu-table th,.cu-table td{padding:9px 3px!important;border-bottom-color:#203143!important}
+[data-testid="stVerticalBlockBorderWrapper"]{padding:1.25rem!important;background:#0d1b29;border-radius:6px!important}
+.st-key-pitch_panel [data-testid="stVegaLiteChart"]{justify-content:center;overflow-x:auto;max-width:100%}
+.cu-zone-panel{grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr);gap:20px;padding:14px 16px;background:#101f2e;border:1px solid #26384b;margin:5px 0}
+.cu-zone{width:58px;height:58px}.cu-zone-title{font:600 .75rem var(--cu-body);letter-spacing:.05em}.cu-zone-location{font-size:.85rem}.cu-zone-table th,.cu-zone-table td{padding:6px 4px!important}
+.cu-legend{gap:10px;margin:3px 0 5px}.cu-swatches{width:150px;height:8px}
+.cu-pred>div{min-height:108px;background:#122231;border-color:#26384b}.cu-pred strong{font:700 2rem/1.2 var(--cu-body)}.cu-pred>div:first-child{background:#291b25;border-color:#69404c}.cu-pred>div.missing{background:#122231;border-color:#26384b}
+.cu-pred small{font-size:.69rem}.cu-pred em{font-style:normal}
+@media(max-width:1180px){.st-key-player_dashboard [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-hitting_panel):has(> [data-testid="stColumn"] .st-key-pitch_panel){flex-wrap:wrap}.st-key-player_dashboard [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-hitting_panel):has(> [data-testid="stColumn"] .st-key-pitch_panel)>[data-testid="stColumn"]{flex:1 1 100%!important;width:100%!important}.st-key-player_dashboard > div > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"],.st-key-player_dashboard > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"]{flex-wrap:wrap}.st-key-player_dashboard > div > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],.st-key-player_dashboard > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]{flex:1 1 100%!important;width:100%!important}.cu-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.cu-stat:nth-child(5){border-left:0}.cu-stat:nth-child(n+5){border-top:1px solid #273c50}}
+@media(max-width:650px){.st-key-pitch_maps [data-testid="stHorizontalBlock"]{flex-wrap:wrap}.st-key-pitch_maps [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:1 1 100%!important;width:100%!important}.block-container,[data-testid="stMainBlockContainer"]{padding:1rem!important}.cu-credit{white-space:normal}.cu-brand{font-size:2rem}.cu-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.cu-stat:nth-child(odd){border-left:0}.cu-stat:nth-child(n+3){border-top:1px solid #273c50}.cu-zone-panel{grid-template-columns:1fr}.cu-pred{grid-template-columns:1fr}}
+</style>"""
+    st.markdown(css, unsafe_allow_html=True)
 
 
 def strip(items):
     html = "".join(
-        f'<div class="cu-stat"><small>{escape(str(label))}</small><strong>{escape(str(value))}</strong></div>'
-        for label, value in items
+        f'<div class="cu-stat"><small>{escape(str(k))}</small><strong>{escape(str(v))}</strong></div>'
+        for k, v in items
     )
-    st.markdown(f'<div class="cu-strip">{html}</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="cu-strip" style="--stat-count:{len(items)}">{html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def compact_table(frame):
+    rows = "".join(
+        f"<tr><th>{escape(str(r.Statistic))}</th><td>{escape(str(r.Value))}</td></tr>"
+        for r in frame.itertuples(index=False)
+    )
+    st.markdown(f'<table class="cu-table"><tbody>{rows}</tbody></table>', unsafe_allow_html=True)
+
+
+def masthead(section):
+    brand, nav, credit = st.columns([1.15, 2.1, 1.2], gap="small")
+    brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
+    with nav:
+        for col, label in zip(
+            st.columns(3, gap="small"), ["Players", "Compare", "Research"], strict=True
+        ):
+            col.button(
+                label.upper(),
+                key=f"nav_{label}",
+                type="primary" if section == label else "secondary",
+                width="stretch",
+                on_click=lambda page=label: st.session_state.update(workspace=page),
+            )
+    credit.markdown(
+        '<div class="cu-credit">AAA → MLB Hitter Analysis</div>', unsafe_allow_html=True
+    )
+    st.markdown('<div class="cu-rule"></div>', unsafe_allow_html=True)
+    return section
