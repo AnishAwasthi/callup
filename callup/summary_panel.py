@@ -1,4 +1,4 @@
-"""Player-summary panel for the Streamlit profile page (app.py, Scouting report tab).
+"""Player-summary panel for the Streamlit player profile.
 
 The panel only displays saved reports; it never runs a language model.
 ``scripts/preview_report.py`` prints the same content in the terminal.
@@ -29,7 +29,7 @@ def panel_content(lookup: ReportLookup) -> dict:
         "status": "ok",
         "message": "",
         "sections": {h: report["sections"][h] for h in SECTION_ORDER if h in report["sections"]},
-        "limitations": report["facts"]["limitations"],
+        "limitations": list(LIMITATIONS),
         "caption": (f"Written by {llm.get('model_id', 'unknown model')}@{revision} from the "
                     f"statistics shown, prompt {report.get('prompt_version')}, generated "
                     f"{report.get('generated_at')}. The language model describes the "

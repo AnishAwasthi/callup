@@ -161,7 +161,7 @@ def show_predictions(data):
     high = max(high, low + 0.01)
     base = (
         alt.Chart(paired)
-        .mark_circle(size=65, opacity=0.65, color="#21568a")
+        .mark_circle(size=65, opacity=0.65, color="#69aaff")
         .encode(
             x=alt.X(
                 "y_pred:Q", title="Predicted wOBA", scale=alt.Scale(domain=[low, high], zero=False)
@@ -179,7 +179,7 @@ def show_predictions(data):
     )
     diagonal = (
         alt.Chart(pd.DataFrame({"x": [low, high], "y": [low, high]}))
-        .mark_line(strokeDash=[5, 4], color="#64748b")
+        .mark_line(strokeDash=[5, 4], color="#b3c3d6")
         .encode(x="x:Q", y="y:Q")
     )
     st.altair_chart((base + diagonal).properties(height=340), width="stretch")

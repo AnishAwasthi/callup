@@ -1,0 +1,16 @@
+{
+  "data/processed/aaa_predictors_v1/integrated_features.csv": "c529acc2fde1442dce84f964bf8e2036880ba404ae85c9009445933cde5b5c24",
+  "data/processed/aaa_predictors_v1/league_player_exposure.csv": "9e3d40b0463f119bafeca8bcab790660506afc9cc9a4698c0fa22fd10172178e",
+  "data/processed/aaa_predictors_v1/park_factors.csv": "11e95ac7ec94eaf7a2fb17e79237a6f8465f689c9da04a45aa883ab2e0ea8b1d",
+  "data/processed/aaa_predictors_v1/player_venue_factors.csv": "465f3e5c6ab094f4ccfb7dddf207d62c255db701cd86d2f7cbc629d30912dbf2",
+  "data/processed/aaa_predictors_v1/run.json": "5bee96feb5224483e2bdc5be59c20eb2558e1277794e20058f21e4538c2cee95",
+  "data/processed/full_cohort_stage2_v2/conditional_target_ledger.csv": "03587778fca0ebff4d4e75580fcc6d8358927ae985b07e86b216ad34cfa232b2",
+  "data/processed/full_cohort_stage2_v2/run.json": "2b3e17b3024f39aaddb9958196e2ec94df9324e80bd8d2b755b1151cb86f7194",
+  "data/processed/full_cohort_stage3_v3/pre_cutoff_features.csv": "307b0c19fa223b0dfc9147b549980115d48af4bf3d1aedf476efd05a8e00b07d",
+  "data/processed/full_cohort_stage3_v3/run.json": "96b8c16fe92bda64efc3441e2183a1502dbe20b0761871a5f044abfcb60673cc",
+  "data/processed/full_data_regression_v1/inner_folds.csv": "e4713e5f9e9f2b701cb6bab5576dd6c3f5796ae8f916d53f541c3165600d5ec2",
+  "data/processed/full_data_regression_v1/run.json": "66f2339a006d8cce712942949482c3d818a7bb1b75ab6bad25874c62d9714750",
+  "data/processed/full_data_regression_v1/test_predictions.csv": "5340ec74a8a67455873047b0cb973165a5b76af7dc313ee7241c512bf3224b6b",
+  "data/processed/ridge_regularization_sensitivity_v1/fold_assignments.csv": "64eaaf6d8b4c96bc5d9a130cadc7f6d0826466f05dd7088bd379753b3d014e72",
+  "data/shared/processed/hitter_seasons.csv": "5715a003e98e5c42c3eafab7bc32a36085da3fa5080f57c1a3db9a7a6c34cc36"
+}

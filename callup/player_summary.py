@@ -223,7 +223,18 @@ def load_prediction_tables(predictions_path, metrics_path):
     predictions_path, metrics_path = Path(predictions_path), Path(metrics_path)
     if not predictions_path.exists() or not metrics_path.exists():
         return None, None
-    return pd.read_csv(predictions_path), json.loads(metrics_path.read_text())
+    predictions = pd.read_csv(predictions_path)
+    required = {
+        "player_id", "season", "model", "split", "outcome_year", "y_pred", "y_true",
+        "data_version", "code_version", "code_dirty",
+    }
+    if not required.issubset(predictions.columns):
+        raise ValueError("The saved prediction export is missing fields required for summaries")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    models = metrics.get("models") if isinstance(metrics, dict) else None
+    if not isinstance(models, dict) or any(not isinstance(run, dict) for run in models.values()):
+        raise ValueError("The saved model metrics must contain a mapping of model runs")
+    return predictions, metrics
 
 
 def find_prediction(predictions, metrics, player_id, season, model="ridge"):
@@ -590,6 +601,13 @@ def load_report(report_dir, player_id, season, current_facts: dict) -> ReportLoo
     try:
         report = json.loads(path.read_text(encoding="utf-8"))
         identity = (int(report["player_id"]), int(report["season"]))
+        sections = report["sections"]
+        if (
+            not isinstance(report["llm"], dict)
+            or not isinstance(sections, dict)
+            or not all(isinstance(body, str) for body in sections.values())
+        ):
+            raise ValueError("The saved report has invalid sections or model metadata.")
     except (OSError, ValueError, KeyError, TypeError) as error:
         return ReportLookup("invalid", reason=f"Report file could not be read: {error}")
     if identity != (int(player_id), int(season)):
@@ -598,7 +616,7 @@ def load_report(report_dir, player_id, season, current_facts: dict) -> ReportLoo
         return ReportLookup("stale", report,
                             "Statistics, prediction, model or prompt changed since generation.")
     if report.get("status") != "ok" or check_report(
-            {k: v for k, v in report.get("sections", {}).items()
+            {k: v for k, v in sections.items()
              if not (k == OUTLOOK and current_facts["prediction"] is None)}, current_facts):
         return ReportLookup("rejected", report, "The report failed the factual checks.")
     return ReportLookup("ok", report)

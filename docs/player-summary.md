@@ -2,7 +2,7 @@
 
 A local Hugging Face language model turns one player-season's statistics and saved model prediction into three short sections: **Strengths**, **Concerns** and **MLB outlook**. The language model only describes the supplied facts. The prediction itself comes from #4's saved run (`scripts/train_models.py`).
 
-The summary appears at the top of the **Scouting report** tab on the dashboard's Player Profiles page. The key-statistics strip sits directly above it.
+The **Player summary** panel appears on the **Players** page above the hitting profile, next to the pitch comparison.
 
 Reports are generated before the demo and saved in ignored `data/processed/player_reports/`. The app only loads them: no model runs while someone is browsing, and there are no paid API calls.
 
@@ -34,9 +34,9 @@ Reruns skip reports whose inputs are unchanged; `--force` regenerates them anywa
 
 The facts come from the dashboard's own table (`dashboard_analytics.load_data()`), with its formatting, so every number in a summary is one the profile page shows. The reasoning is done in code, not by the language model:
 
-- **Statistics:** batting average, home runs, strikeout rate, walk rate, contact rate, hard-hit rate, and average and 90th-percentile exit velocity, with the percentiles from the profile's "Relative performance" chart (`dashboard_analytics.percentiles`). The comparison group is same-season study hitters with at least 100 Triple-A plate appearances (the chart's default benchmark). As on the chart, a higher strikeout-rate percentile means fewer strikeouts. Swing rate is left out because "swing" is a rejected topic.
+- **Statistics:** batting average, home runs, strikeout rate, walk rate, contact rate, hard-hit rate, and average and 90th-percentile exit velocity, with percentiles calculated by `dashboard_analytics.percentiles`. The comparison group is same-season study hitters with at least 100 Triple-A plate appearances. A higher strikeout-rate percentile means fewer strikeouts. Swing rate is left out because "swing" is a rejected topic.
 - **Sorting:** a statistic at or above the 60th percentile is listed under Strengths and one at or below the 40th under Concerns. Statistics in between are not given to the model. Each listed statistic carries a plain-words direction, such as "strikes out less often than most study hitters".
-- **Prediction:** the saved prediction and baseline, and how they compare in words ("slightly below" when within .005). The observed MLB wOBA is not given to the model; the MLB outcomes tab shows it.
+- **Prediction:** the saved prediction and baseline, and how they compare in words ("slightly below" when within .005). The observed MLB wOBA is not given to the model; the model prediction panel shows it.
 - **Context:** the player's name, season and plate appearances, and a note when the player is below the benchmark. Group medians, other counts and the limitations are not in the prompt; the limitations are shown under every summary.
 
 `--input <csv>` reads one table instead of the dashboard's files; the table must hold the same columns.

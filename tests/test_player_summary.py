@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from callup import player_summary as ps
 from callup.summary_panel import UNAVAILABLE, panel_content, render_summary
@@ -379,3 +380,45 @@ def test_script_generates_saved_rows_and_skips_current(tmp_path, table_path, run
     assert manifest["llm"] == LLM and manifest["prompt_version"] == ps.PROMPT_VERSION
     generate_player_reports.main(argv, generator=generator)
     assert len(generator.prompts) == 2  # unchanged inputs are not regenerated
+
+
+@pytest.fixture
+def profile_with_reports(monkeypatch, tmp_path, table_path, run):
+    predictions, metrics = run
+    predictions_path = tmp_path / "predictions.csv"
+    metrics_path = tmp_path / "model_metrics.json"
+    predictions.to_csv(predictions_path, index=False)
+    metrics_path.write_text(json.dumps(metrics), encoding="utf-8")
+    monkeypatch.setenv("CALLUP_DATA_PATH", str(table_path))
+    monkeypatch.setenv("CALLUP_FEATURES_PATH", str(table_path))
+    monkeypatch.setenv("CALLUP_REPORTS_PATH", str(tmp_path))
+    monkeypatch.setenv("CALLUP_PREDICTIONS_PATH", str(predictions_path))
+    monkeypatch.setenv("CALLUP_METRICS_PATH", str(metrics_path))
+    monkeypatch.setattr("pitch_intelligence.show_pitch_intelligence", lambda *args, **kwargs: None)
+    return metrics_path
+
+
+def test_redesigned_profile_shows_the_selected_players_summary(
+    profile_with_reports, tmp_path, table_path, frame, run
+):
+    data_version = ps.input_data_version((table_path,))
+    report = ps.make_report(facts(frame, run, data_version=data_version), GOOD, LLM, "2026-12-10")
+    write(tmp_path, report)
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py").run()
+    app.selectbox(key="selected_player").set_value(9000012).run()
+    assert not app.exception
+    assert any("The statistical model estimates" in item.value for item in app.markdown)
+    app.selectbox(key="selected_player").set_value(9000011).run()
+    assert not app.exception
+    assert any(item.value == UNAVAILABLE["missing"] for item in app.info)
+    assert not any("The statistical model estimates" in item.value for item in app.markdown)
+
+
+@pytest.mark.parametrize("broken_metrics", ["{", '{"models": []}'])
+def test_invalid_summary_metrics_do_not_break_profile(profile_with_reports, broken_metrics):
+    profile_with_reports.write_text(broken_metrics, encoding="utf-8")
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py").run()
+    assert not app.exception
+    assert any(item.value == UNAVAILABLE["invalid"] for item in app.info)
+    assert any("Hitting profile" in item.value for item in app.markdown)
+    assert app.button(key="nav_What Changed?")
