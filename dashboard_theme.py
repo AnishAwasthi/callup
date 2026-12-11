@@ -33,9 +33,15 @@ section[data-testid="stMain"]{position:relative}
 h1,h2,h3{font-family:var(--cu-head)!important;font-weight:700!important;color:#f5f7fb!important;line-height:1.15!important;letter-spacing:.01em}
 h1{font-size:2.1rem!important}h2{font-size:1.65rem!important}h3{font-size:1.32rem!important}
 .cu-brand{display:flex;align-items:center;gap:1px;font:italic 800 2.65rem/1 var(--cu-head);color:#fff;white-space:nowrap}
-.cu-brand svg{width:40px;height:38px}.cu-credit{font:500 .75rem var(--cu-body);text-align:right;text-transform:uppercase;letter-spacing:.08em;padding-top:12px;color:#b9c6d4;white-space:nowrap}
+.cu-brand svg{width:40px;height:38px}.cu-credit{font:500 .75rem var(--cu-body);text-align:right;text-transform:uppercase;letter-spacing:.08em;color:#b9c6d4;text-wrap:balance}
 .cu-rule{border-bottom:1px solid var(--cu-line);margin:0 0 6px}.cu-tagline{font:400 .87rem/1.5 var(--cu-body);color:#b8c7d6;margin:0 0 2px}
 .stButton button{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;min-height:2.5rem;padding:.3rem .65rem;color:#b8c7d6!important;font-weight:600!important}.stButton button p{font:600 1.08rem var(--cu-head)!important;letter-spacing:.05em}.stButton button[kind="primary"]{border-bottom-color:var(--cu-red)!important;color:#fff!important}.stButton button:hover{background:#182b3d!important}
+.st-key-main_navigation .stButton button{white-space:nowrap}
+@media(max-width:1050px){
+  .st-key-masthead [data-testid="stHorizontalBlock"]{flex-wrap:wrap;row-gap:.4rem}
+  .st-key-masthead [data-testid="stColumn"]{flex:1 1 0!important;width:auto!important;min-width:0}
+  .st-key-masthead [data-testid="stColumn"]:has(.st-key-main_navigation){order:1;flex:0 0 100%!important}
+}
 .st-key-view_player button{background:#b82336!important;border:1px solid #d34052!important;border-radius:4px!important;margin-top:1.46rem;color:white!important}.st-key-view_player button p{font-size:1rem!important}.st-key-view_player button:hover{background:#d32e43!important}
 [data-baseweb="select"]>div{background:#112233!important;border:1px solid #35485c!important;border-radius:4px!important;min-height:38px!important}[data-baseweb="select"] input{font-size:.87rem!important}
 .cu-player{padding:15px 0 16px 16px;margin:5px 0 2px;border-left:3px solid var(--cu-red)}
@@ -114,19 +120,22 @@ WORKSPACES = (
 
 
 def masthead(section):
-    brand, nav, credit = st.columns([1.0, 3.2, 1.2], gap="small")
-    brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
-    with nav:
-        for col, label in zip(st.columns(len(WORKSPACES), gap="small"), WORKSPACES, strict=True):
-            col.button(
-                label.upper(),
-                key=f"nav_{label}",
-                type="primary" if section == label else "secondary",
-                width="stretch",
-                on_click=lambda page=label: st.session_state.update(workspace=page),
-            )
-    credit.markdown(
-        '<div class="cu-credit">AAA → MLB Hitter Analysis</div>', unsafe_allow_html=True
-    )
+    with st.container(key="masthead"):
+        brand, nav, credit = st.columns([1, 4.5, 1.25], gap="small", vertical_alignment="center")
+        brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
+        with nav.container(
+            key="main_navigation", horizontal=True, horizontal_alignment="distribute", gap="xxsmall"
+        ):
+            for label in WORKSPACES:
+                st.button(
+                    label.upper(),
+                    key=f"nav_{label}",
+                    type="primary" if section == label else "secondary",
+                    width="content",
+                    on_click=lambda page=label: st.session_state.update(workspace=page),
+                )
+        credit.markdown(
+            '<div class="cu-credit">AAA → MLB Hitter Analysis</div>', unsafe_allow_html=True
+        )
     st.markdown('<div class="cu-rule"></div>', unsafe_allow_html=True)
     return section
