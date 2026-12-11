@@ -74,7 +74,7 @@ def test_doubleheader_boundary_and_reused_at_bat_numbers():
 )
 def test_doubleheader_requires_complete_valid_metadata(tmp_path, monkeypatch, metadata):
     path = tmp_path / "schedule.csv"
-    monkeypatch.setattr(dashboard, "DEMO_GAME_ORDER", path)
+    monkeypatch.setattr(dashboard, "GAME_ORDER", path)
     if metadata is not None:
         path.write_text(metadata)
     rows = [pitch(game=g, day="2024-08-10") for g in (745708, 745712)]

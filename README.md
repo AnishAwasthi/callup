@@ -105,17 +105,25 @@ python3.13 -m venv .venv
 .venv/bin/python -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit and select **What Changed?** in the top navigation. The checkout provides the pitch records at `data/shared/pitches/mlb_2024.csv.gz` and the same-day game order at `validation/references/what_changed_judge_2024_game_order.csv`. The website’s Players page also uses `data/shared/processed/hitter_seasons.csv`. The demo requires no additional downloads, generated features, or teammate branches.
+Open the local URL printed by Streamlit and select **What Changed?** in the top navigation. Search for a hitter and choose an eligible MLB season. The picker includes hitter-seasons with at least 100 valid completed plate appearances in the shared pitch snapshots.
 
-The demo opens on April 26, 2024 and compares Aaron Judge’s last 50 completed MLB plate appearances through that date with the preceding 50. Change **Compare through** to explore another stretch. July 31, 2024 demonstrates the “no clear explanation” outcome. Expand the example plate appearances to see their recorded pitch sequences.
+| MLB season | Hitters with pitch records | Hitters with at least 100 valid PA |
+| --- | ---: | ---: |
+| 2023 | 656 | 461 |
+| 2024 | 651 | 455 |
+| 2025 | 673 | 461 |
+
+The 1,377 eligible hitter-seasons cover 647 distinct hitters. The page works offline using the checked-in [coverage catalog](validation/references/what_changed_mlb_coverage.csv) and [same-day game order](validation/references/what_changed_mlb_game_order.csv).
+
+The page opens on April 26, 2024 for Aaron Judge and compares his last 50 completed MLB plate appearances through that date with the preceding 50. Other hitter-seasons open at their last recorded date. Change **Compare through** to explore another stretch. July 31, 2024 for Judge demonstrates the “no clear explanation” outcome. Expand the example plate appearances to see their recorded pitch sequences.
 
 In the default example, Judge’s batting average fell from .243 to .136 and his strikeout rate rose from 16% to 42%. Breaking balls made up 42.2% of pitches in the prior stretch and 38.8% in the recent stretch. His miss rate against them rose from 9 of 30 swings to 17 of 33.
 
 The comparison uses the existing Pitch Intelligence reader, swing labels, and strike-zone geometry as the integration point for #19. It applies #17’s short-term trends framing to observed results. The example sequences use game ID and at-bat number, the Statcast keys available to #26’s historical replay.
 
-The small game-order file records MLB’s official game numbers for the three dates when Judge appears in two games in this snapshot. The page orders by snapshot game date, official game number on those dates, then at-bat number. A replacement snapshot with additional same-day games would require matching schedule rows. The page reports missing order instead of guessing from game IDs. [2024 Yankees schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&teamId=147&startDate=2024-03-20&endDate=2024-10-01)
+The page orders PAs by snapshot game date, official game number for consecutive games on the same date, and at-bat number within the game. To regenerate the catalog and schedule reference after replacing the pitch snapshots, run `.venv/bin/python scripts/build_what_changed_catalog.py` from the repository root. The script validates recorded PAs with the same rules as the page and uses MLB’s historical player names and doubleheader game numbers. [MLB player list](https://statsapi.mlb.com/api/v1/sports/1/players?season=2024) · [MLB schedule](https://statsapi.mlb.com/api/v1/schedule?sportId=1&season=2024)
 
-The cutoff includes the entire selected game date. Each PA must have a continuous recorded sequence and one recognized completion on its final row. The page removes identical records, reports excluded PAs, and stops if missing identifiers, invalid dates, or missing same-day schedule order make the sequence indeterminate. The pitch snapshot cannot reveal PAs or games that are wholly absent, and it lacks the official scoring detail needed to reassign PAs after a mid-count batter substitution. The comparison is specific to the 2024 MLB snapshot, whose recorded dates for Judge run from March 28 to September 28.
+The cutoff includes the entire selected game date. Each PA must have a continuous recorded sequence and one recognized completion on its final row. The page removes identical records, reports excluded PAs, and stops if missing identifiers, invalid dates, or missing same-day schedule order make the sequence indeterminate. The pitch snapshot cannot reveal PAs or games that are wholly absent, and it lacks the official scoring detail needed to reassign PAs after a mid-count batter substitution.
 
 Batting average uses hits per official AB and strikeout rate uses strikeouts per completed PA. Pitch share uses identifiable pitches, including the other/unclassified family. Automatic balls and strikes may complete a PA and are excluded from pitch counts. An unknown pitch result can contribute to pitch mix and location when a pitch type is present. It contributes to swing metrics only when the swing result is known. Foul tips are contact under the project’s swing taxonomy and can still produce a recorded strikeout.
 

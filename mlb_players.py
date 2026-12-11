@@ -110,6 +110,22 @@ def show_stat_group(history, season, group):
             st.line_chart(trend, x="Season", y=metric)
 
 
+def select_mlb_player(names, *, key, default=None, placeholder=None):
+    """Search MLB IDs by name, disambiguating identical display names."""
+    name_counts = Counter(names.values())
+    ids = sorted(names, key=lambda pid: (names[pid], pid))
+    return st.selectbox(
+        "Search by player name",
+        ids,
+        index=ids.index(default) if default in names else None,
+        format_func=lambda pid: (
+            f"{names[pid]} ({pid})" if name_counts[names[pid]] > 1 else names[pid]
+        ),
+        placeholder=placeholder,
+        key=key,
+    )
+
+
 def show_mlb_players():
     st.title("MLB Players")
     season = date.today().year
@@ -138,16 +154,8 @@ def show_mlb_players():
         player_id: f"{player['fullName']} · {teams.get(player.get('currentTeam', {}).get('id'), 'MLB')}"
         for player_id, player in players.items()
     }
-    name_counts = Counter(names.values())
-    player_id = st.selectbox(
-        "Search by player name",
-        sorted(names, key=lambda pid: (names[pid], pid)),
-        index=None,
-        format_func=lambda pid: (
-            f"{names[pid]} ({pid})" if name_counts[names[pid]] > 1 else names[pid]
-        ),
-        placeholder="Try Aaron Judge, Shohei Ohtani, or Juan Soto",
-        key="mlb_player",
+    player_id = select_mlb_player(
+        names, key="mlb_player", placeholder="Try Aaron Judge, Shohei Ohtani, or Juan Soto"
     )
     if player_id is None:
         return
