@@ -50,9 +50,15 @@ DEFAULT_DATA_PATH = Path("data/shared/processed/hitter_seasons.csv")
 DEFAULT_FEATURES_PATH = Path("data/processed/player_features.csv")
 
 
-def load_data():
-    base = Path(os.getenv("CALLUP_DATA_PATH", str(DEFAULT_DATA_PATH)))
-    features = Path(os.getenv("CALLUP_FEATURES_PATH", str(DEFAULT_FEATURES_PATH)))
+def data_paths(base=None, features=None):
+    """The roster and combined-feature paths, from arguments, environment or defaults."""
+    base = Path(base or os.getenv("CALLUP_DATA_PATH", str(DEFAULT_DATA_PATH)))
+    features = Path(features or os.getenv("CALLUP_FEATURES_PATH", str(DEFAULT_FEATURES_PATH)))
+    return base, features
+
+
+def load_data(base=None, features=None):
+    base, features = data_paths(base, features)
     # Combined table is authoritative by default. Explicit base overrides retain
     # the original app's merge behavior for fixtures and custom deployments.
     combined = features.is_file() and {"player_id", "season", "name"}.issubset(
@@ -139,6 +145,7 @@ def percentiles(record, peers):
         p = 100 * (lower.sum() + 0.5 * values.eq(v).sum()) / len(values)
         rows.append(
             {
+                "key": key,
                 "metric": SHORT.get(key, key),
                 "percentile": p,
                 "value": fmt(record, key),
@@ -146,7 +153,7 @@ def percentiles(record, peers):
                 "n": len(values),
             }
         )
-    return pd.DataFrame(rows, columns=["metric", "percentile", "value", "median", "n"])
+    return pd.DataFrame(rows, columns=["key", "metric", "percentile", "value", "median", "n"])
 
 
 def ranked(df, metric, ascending=False):

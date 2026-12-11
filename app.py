@@ -8,11 +8,19 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from callup.player_summary import (
+    ReportLookup,
+    facts_for_player,
+    input_data_version,
+    load_prediction_tables,
+    load_report,
+)
+from callup.summary_panel import render_summary
 from dashboard_analytics import (
-    DEFAULT_DATA_PATH,
     DEFAULT_FEATURES_PATH,
     SETTINGS,
     SHORT,
+    data_paths,
     fmt,
     load_data,
 )
@@ -42,13 +50,41 @@ def cached_data(signature):
 
 
 def data_signature():
-    paths = [
-        Path(os.getenv("CALLUP_DATA_PATH", str(DEFAULT_DATA_PATH))),
-        Path(os.getenv("CALLUP_FEATURES_PATH", str(DEFAULT_FEATURES_PATH))),
-    ]
-    return tuple((str(p), p.stat().st_mtime_ns if p.is_file() else None) for p in paths) + (
-        ("override", "CALLUP_DATA_PATH" in os.environ),
-    )
+    return file_signature(data_paths()) + (("override", "CALLUP_DATA_PATH" in os.environ),)
+
+
+def file_signature(paths):
+    return tuple((str(path), path.stat().st_mtime_ns if path.is_file() else None) for path in paths)
+
+
+@st.cache_data(show_spinner=False)
+def cached_summary_inputs(paths, predictions_path, metrics_path, signature):
+    predictions, metrics = load_prediction_tables(predictions_path, metrics_path)
+    return predictions, metrics, input_data_version(paths)
+
+
+def player_summary(df, player_id, season):
+    paths = data_paths()
+    report_dir = Path(os.getenv("CALLUP_REPORTS_PATH", "data/processed/player_reports"))
+    predictions_path = Path(os.getenv("CALLUP_PREDICTIONS_PATH", "data/processed/predictions.csv"))
+    metrics_path = Path(os.getenv("CALLUP_METRICS_PATH", "data/processed/model_metrics.json"))
+    try:
+        signature = file_signature((*paths, predictions_path, metrics_path))
+        predictions, metrics, data_version = cached_summary_inputs(
+            paths, predictions_path, metrics_path, signature
+        )
+        facts = facts_for_player(
+            df,
+            player_id,
+            season,
+            predictions=predictions,
+            metrics=metrics,
+            data_version=data_version,
+        )
+        lookup = load_report(report_dir, player_id, season, facts)
+    except (OSError, KeyError, TypeError, ValueError):
+        lookup = ReportLookup("invalid")
+    render_summary(st, lookup)
 
 
 def stat_rows(record, keys):
@@ -153,6 +189,7 @@ def profile(df, pred):
     with st.container(key="player_dashboard"):
         left, right = st.columns([0.85, 1.15], gap="large")
         with left:
+            player_summary(df, player, season)
             with st.container(border=True, key="hitting_panel"):
                 section("Hitting profile")
                 st.markdown(

@@ -93,6 +93,8 @@ The Streamlit dashboard lets users select a player and season to view AAA hittin
 
 The dashboard uses `data/shared/processed/hitter_seasons.csv`. Optional basic hitting statistics are loaded from `data/processed/features_basic.csv` when available.
 
+The **Player summary** panel uses reports generated offline with a local Hugging Face model. See [player summaries](docs/player-summary.md) for setup and generation. The optional generation packages are listed in `requirements-llm.txt`.
+
 ### What Changed? (Issue #23)
 
 From the repository root, run the following with Python 3.13.
