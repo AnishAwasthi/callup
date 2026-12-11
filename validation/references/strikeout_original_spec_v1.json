@@ -1,0 +1,76 @@
+{
+  "version": "original-issue21-exact-splits-v1",
+  "frozen_utc": "2026-12-01T06:32:24+00:00",
+  "training": [
+    [
+      2023,
+      2024
+    ],
+    [
+      2024,
+      2025
+    ]
+  ],
+  "test": [
+    2025,
+    2026
+  ],
+  "cutoff": "2026-01-01",
+  "chronology": "Retrospective out-of-time because earlier Issue #21 experiments inspected 2026 outcomes",
+  "roster": "All positive AAA PA; equal weight per player-season with positive MLB PA; retain zero-PA participation",
+  "history": "Available official MLB K and PA from 1990 through each AAA season; zero prior PA falls back to AAA translation",
+  "pitch_features": {
+    "four_seam_whiff": "All FF, any release speed; eligible swing misses / eligible swings",
+    "breaking_chase": "SL, ST, SV, CU, KC, CS, SC; eligible swings / eligible outside-zone pitches",
+    "zones": "Inclusive +/-0.83 feet and recorded vertical bounds; exclude invalid/missing location from chase",
+    "events": "Reuse Phase 2 recognized take/swing/contact classifications; fouls and foul tips count as contact; exclude automatic and unknown calls",
+    "smoothing": "25 pseudo-trials at pooled training-fold rate; unavailable raw rates left blank"
+  },
+  "models": {
+    "A": "OLS AAA K% translation",
+    "B": "A plus original 200-PA prior MLB shrinkage and fitted blend",
+    "C": {
+      "family": "standardized ridge",
+      "alpha": [
+        1,
+        10,
+        100
+      ]
+    },
+    "D": {
+      "family": "histogram gradient boosting",
+      "leaf_grid": [
+        3,
+        7
+      ],
+      "depth": 3,
+      "min_leaf": 25,
+      "iterations": 100,
+      "learning_rate": 0.05,
+      "l2": 1,
+      "seed": 21
+    }
+  },
+  "cv": "Five player-grouped development folds, unweighted MAE. Select each setting and primary pitch model on development.",
+  "scoring": "Only after forecasts saved; identical rows; 2,430 finalized regular-season games, all MLB batting splits cached, original assembled K/PA verified vs official cache.",
+  "baseline_comparison": "Lower holdout MAE of A and B, used only as a scoring benchmark",
+  "bootstrap": {
+    "paired_error_replicates": 4000,
+    "influence_replicates": 2000,
+    "unit": "MLBAM player",
+    "seed": 21
+  },
+  "criteria": {
+    "minimum_mae_relative_improvement": 0.05,
+    "maximum_rmse_deterioration_pp": 0.25,
+    "support": "Paired MAE interval excludes zero in favor of pitch model, majority improves, and top five account for at most half of positive net gain"
+  },
+  "frozen_sha256": {
+    "callup/strikeout.py": "d5fbf55b4c72ff7efae9018956ae9f580fa621784255ec70ba9efbdfe4448911",
+    "callup/strikeout_original.py": "d7f3a938aaf9bbdc779dae72cd4ebe9e0bfbc7270e480d6ce70de839bc534e79",
+    "callup/strikeout_discipline_v2.py": "e6d61a82d476d75aa99363c41392747c08bda6efd10166f705b0224c5345d294",
+    "scripts/analyze_issue21_final.py": "f68b55e72ce0a80cbd5c44874cc9f9bb3bf6f267facd1684eb6e4045852f87b5",
+    "data/processed/strikeout-discipline-v2/player_seasons.csv": "7e2e3c3107c84a62b5477fa41a2fa3e790205e7c788465e126068f7e9681b8d5",
+    "data/processed/strikeout-2026/forecasts_before_scoring.csv": "cdbaecc3208c5d15734cd626a570981cda0ac2daa01d44e904c27046cbb7db4d"
+  }
+}

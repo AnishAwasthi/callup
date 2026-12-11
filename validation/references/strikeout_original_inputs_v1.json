@@ -1,0 +1,15 @@
+{
+  "version": "original-issue21-derived-inputs-v1",
+  "historical_spec_sha256": "51861af85b6f7fcabd85374805215bb08db69767e269b74e8cd00668943c87b1",
+  "sha256": {
+    "hitter_inputs.csv": "9e9909527192fc2fcf9c26b28d8815c39edaa8143931fc9e810127df08c9ce50",
+    "outcomes_2026.csv": "8fe4b7e422cbc32bc76f56dfc946c792c57dba9aca9de9126ce7c4617d6abee6",
+    "pitch_type_comparison_2023_2025.csv": "8a4ae4e546113db9f3ed37b42b291838cf5d3c4c292f10c279835f3e2fba8eae"
+  },
+  "chronology": "Retrospective out-of-time evaluation; earlier project models scored 2026.",
+  "original_completeness": {
+    "finalized_regular_season_games": 2430,
+    "official_mlb_batting_splits": 751,
+    "verified_original_outcome_counts": true
+  }
+}
