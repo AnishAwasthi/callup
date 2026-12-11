@@ -27,8 +27,10 @@ from dashboard_analytics import (
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, compact_table, masthead, strip, theme
 from dashboard_what_changed import show_what_changed
+from guess_next_pitch import show_guess_next_pitch
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
+from team_game_prototype import show_team_game
 
 BASIC = ["aaa_pa", "aaa_ab", "aaa_hits", "batting_avg", "aaa_hr", "aaa_bb", "aaa_k"]
 ADVANCED = [
@@ -352,12 +354,29 @@ def compare(df, pred):
             st.caption("No matching model estimates.")
 
 
+def show_play():
+    mode = st.radio(
+        "Play mode",
+        ["Historical replay", "Dodgers–Padres simulator"],
+        horizontal=True,
+        key="play_mode",
+    )
+    if mode == "Historical replay":
+        show_guess_next_pitch()
+    else:
+        st.title("Dodgers–Padres simulator")
+        show_team_game()
+
+
 def main():
     st.set_page_config(
         page_title="CallUp | Baseball analytics", layout="wide", initial_sidebar_state="collapsed"
     )
     theme()
     page = masthead(st.session_state.get("workspace", "Players"))
+    if page == "Play":
+        show_play()
+        return
     if page == "MLB Lookup":
         show_mlb_players()
         return
