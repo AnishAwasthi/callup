@@ -108,7 +108,7 @@ WORKSPACES = (
     "MLB Lookup",
     "Compare",
     "What Changed?",
-    "Guess the Next Pitch",
+    "Play",
     "Research",
 )
 

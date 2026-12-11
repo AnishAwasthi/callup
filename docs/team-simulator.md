@@ -2,9 +2,9 @@
 
 ## Current interface
 
-The main screen opens the pitch-by-pitch game. The bright **Manager Mode / Sim** button at the top right opens the offensive inning simulator; **Back to pitch-by-pitch** returns. No hidden tab navigation is required. Both views use an approximately 1100px content width, with controls that adapt to smaller screens. Secondary explanations and lineup tables are expandable. Browser visual validation remains separate from DOM checks.
+Open **Play** and select **Dodgers–Padres simulator** to open the pitch-by-pitch game. The bright **Manager Mode / Sim** button at the top right opens the offensive inning simulator; **Back to pitch-by-pitch** returns. No hidden tab navigation is required. Both views use an approximately 1100px content width, with controls that adapt to smaller screens. Secondary explanations and lineup tables are expandable. Browser visual validation remains separate from DOM checks.
 
-Manual play is unchanged: Start, Take, Attack zone, or focus on a pitch family. Its recognition rules remain deliberately idealized. Manager mode now uses observed offers and chases rather than that manual recognition rule. Generated outcomes are not historical replays. The original issue #20 replay and research pages remain in the sidebar.
+Manual play is unchanged: Start, Take, Attack zone, or focus on a pitch family. Its recognition rules remain deliberately idealized. Manager mode now uses observed offers and chases rather than that manual recognition rule. Generated outcomes are not historical replays.
 
 Manager mode's main interaction is: choose a hitter, choose a default approach, optionally override their 1st, 2nd, 3rd and 4th-or-later plate appearances, then simulate 1, 3 or 9 offensive innings. Walks consume a scheduled appearance. An unassigned trip inherits the current default. Every hitter counts their own appearances, independently of innings and the rest of the lineup. Copy schedule preserves individual statistical baselines. Reset only resets the selected hitter. Changes are memory-only and reset on reload/mode switch.
 

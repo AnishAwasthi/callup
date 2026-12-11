@@ -1,8 +1,8 @@
 # Guess the Next Pitch — issue #20
 
-The main demo has evolved into a [generated Dodgers–Padres simulator](team-simulator.md). This page records the earlier historical replay, retained in the information sidebar.
+The dashboard’s **Play** page offers this historical replay and a [generated Dodgers–Padres simulator](team-simulator.md).
 
-The demo adds a **Guess the Next Pitch** destination to the existing Streamlit dashboard. A fan sees the pre-pitch count and earlier pitches, chooses fastball / breaking ball / offspeed, reads the pitcher's earlier count-and-side frequencies, then reveals the actual pitch, location and take/miss/contact result. They can continue through the at-bat, switch between three replays, or restart.
+Choose **Historical replay** on the **Play** page to open **Guess the Next Pitch**. A fan sees the pre-pitch count and earlier pitches, chooses fastball / breaking ball / offspeed, reads the pitcher's earlier count-and-side frequencies, then reveals the actual pitch, location and take/miss/contact result. They can continue through the at-bat, switch between three replays, or restart.
 
 ## Run it from a fresh checkout
 
@@ -16,7 +16,7 @@ python scripts/build_pitch_replays.py --download
 python -m streamlit run app.py
 ```
 
-Select **Guess the Next Pitch**. Preparation downloads eight small full Statcast CSV exports, about 2.2 MB compressed in the December 4, 2026 check. It caches downloads under `data/raw/pitch_replay/` and writes `data/processed/pitch-replays.json`. Those folders remain ignored; no new source or generated data is committed. A second run reuses validated downloads. The page gives the preparation command if the bundle is absent. `CALLUP_REPLAY_PATH` can point to another prepared bundle.
+Open **Play** and select **Historical replay**. Preparation downloads eight small full Statcast CSV exports, about 2.2 MB compressed in the December 4, 2026 check. It caches downloads under `data/raw/pitch_replay/` and writes `data/processed/pitch-replays.json`. Those folders remain ignored; no new source or generated data is committed. A second run reuses validated downloads. The page gives the preparation command if the bundle is absent. `CALLUP_REPLAY_PATH` can point to another prepared bundle.
 
 The shared frozen pitch CSVs lack `balls` and `strikes`; the demo deliberately requires full exports instead of inferring counts from an incomplete sequence.
 
