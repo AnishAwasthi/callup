@@ -82,23 +82,21 @@ def read_pitches(path, modified, ids, aaa):
     return pd.concat(parts, ignore_index=True)
 
 
-def locate(frame):
+def valid_pitch_locations(frame):
+    """Return rows with finite coordinates and ordered recorded zone bounds."""
     df = frame.copy()
-    for c in [
-        "plate_x",
-        "plate_z",
-        "sz_top",
-        "sz_bot",
-        "release_speed",
-        "release_spin_rate",
-        "launch_speed",
-    ]:
-        df[c] = pd.to_numeric(df[c], errors="coerce").replace([np.inf, -np.inf], np.nan)
-    df = df.loc[df.description.notna() & ~df.description.isin(NO_PITCH)]
-    valid = df[["plate_x", "plate_z", "sz_top", "sz_bot"]].notna().all(axis=1) & df.sz_top.gt(
-        df.sz_bot
-    )
-    out = df.loc[valid].copy()
+    coords = ["plate_x", "plate_z", "sz_top", "sz_bot"]
+    for column in coords:
+        df[column] = pd.to_numeric(df[column], errors="coerce").replace([np.inf, -np.inf], np.nan)
+    valid = df[coords].notna().all(axis=1) & df.sz_top.gt(df.sz_bot)
+    return df.loc[valid].copy()
+
+
+def locate(frame):
+    df = frame.loc[frame.description.notna() & ~frame.description.isin(NO_PITCH)]
+    out = valid_pitch_locations(df)
+    for column in ["release_speed", "release_spin_rate", "launch_speed"]:
+        out[column] = pd.to_numeric(out[column], errors="coerce").replace([np.inf, -np.inf], np.nan)
     out["x"] = pd.cut(out.plate_x, X_EDGES, labels=False, include_lowest=True).astype(int)
     height = (out.plate_z - out.sz_bot) / (out.sz_top - out.sz_bot)
     out["y"] = pd.cut(height, Y_EDGES, labels=False, include_lowest=True).astype(int)

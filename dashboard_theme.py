@@ -107,11 +107,8 @@ def masthead(section):
     brand, nav, credit = st.columns([1.0, 3.2, 1.2], gap="small")
     brand.markdown(f'<div class="cu-brand">{STITCH}CALLUP</div>', unsafe_allow_html=True)
     with nav:
-        for col, label in zip(
-            st.columns(4, gap="small"),
-            ["Players", "MLB Lookup", "Compare", "Research"],
-            strict=True,
-        ):
+        labels = ("Players", "MLB Lookup", "Compare", "What Changed?", "Research")
+        for col, label in zip(st.columns(len(labels), gap="small"), labels, strict=True):
             col.button(
                 label.upper(),
                 key=f"nav_{label}",

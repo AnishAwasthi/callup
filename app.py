@@ -18,6 +18,7 @@ from dashboard_analytics import (
 )
 from dashboard_predictions import prediction_data, show_predictions
 from dashboard_theme import COLORS, compact_table, masthead, strip, theme
+from dashboard_what_changed import show_what_changed
 from mlb_players import show_mlb_players
 from pitch_intelligence import show_pitch_intelligence
 
@@ -322,6 +323,10 @@ def main():
     page = masthead(st.session_state.get("workspace", "Players"))
     if page == "MLB Lookup":
         show_mlb_players()
+        return
+    if page == "What Changed?":
+        with st.container(key="what_changed_page"):
+            show_what_changed()
         return
     try:
         df = cached_data(data_signature())
