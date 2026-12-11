@@ -1,13 +1,7 @@
-"""Player-summary panel for the Streamlit profile page.
+"""Player-summary panel for the Streamlit profile page (app.py, Scouting report tab).
 
-The panel only displays saved reports; it never runs a language model. Until #7's app.py
-exists, ``scripts/preview_report.py`` shows the same content in the terminal.
-
-TODO(#7): in app.py, after the statistics table for the selected (player_id, season):
-
-    facts = facts_for_player(frame, player_id, season, predictions=..., metrics=...,
-                             data_version=file_version(data_path))
-    render_summary(st, load_report(REPORT_DIR, player_id, season, facts))
+The panel only displays saved reports; it never runs a language model.
+``scripts/preview_report.py`` prints the same content in the terminal.
 """
 from __future__ import annotations
 
@@ -46,12 +40,13 @@ def panel_content(lookup: ReportLookup) -> dict:
 def render_summary(st, lookup: ReportLookup) -> None:
     """Render with the Streamlit module ``st`` passed in by app.py."""
     content = panel_content(lookup)
-    st.subheader("Player summary")
-    if content["message"]:
-        st.info(content["message"])
-    for heading, body in content["sections"].items():
-        st.markdown(f"**{heading}**")
-        st.write(body)
-    st.caption("Limitations: " + " ".join(content["limitations"]))
-    if content["caption"]:
-        st.caption(content["caption"])
+    with st.container(border=True):
+        st.subheader("Player summary")
+        if content["message"]:
+            st.info(content["message"])
+        for heading, body in content["sections"].items():
+            st.markdown(f"**{heading}**")
+            st.write(body)
+        st.caption("Limitations: " + " ".join(content["limitations"]))
+        if content["caption"]:
+            st.caption(content["caption"])

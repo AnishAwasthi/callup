@@ -3,6 +3,7 @@
 The language model only *describes* supplied facts. The statistical prediction comes from
 #4's saved run; nothing here creates or changes a prediction. This module has no ML
 dependencies so CI can test it; the Hugging Face backend lives in ``callup.hf_generator``.
+Facts reuse the dashboard's columns, labels and formatting from ``dashboard_analytics``.
 """
 from __future__ import annotations
 
@@ -15,7 +16,9 @@ from pathlib import Path
 
 import pandas as pd
 
-PROMPT_VERSION = "v1"
+from dashboard_analytics import SETTINGS, fmt, percentiles, qualified
+
+PROMPT_VERSION = "v4"  # v4: prose facts labelled with the headings, plus one worked example
 OUTLOOK = "MLB outlook"
 HEADINGS_WITH_PREDICTION = ("Strengths", "Concerns", OUTLOOK)
 HEADINGS_WITHOUT_PREDICTION = ("Strengths", "Concerns")
@@ -24,28 +27,44 @@ NO_PREDICTION_OUTLOOK = (
 )
 MAX_SECTION_WORDS = 90
 
-# TODO(#7): replace with the approved stats/labels from #7's display-settings file.
-DEFAULT_SUMMARY_STATS = [
-    {"column": "aaa_pa", "label": "Triple-A plate appearances"},
-    {"column": "aaa_ab", "label": "Triple-A at-bats"},
-    {"column": "aaa_hits", "label": "Triple-A hits"},
-    {"column": "aaa_bb", "label": "Triple-A walks"},
-    {"column": "aaa_k", "label": "Triple-A strikeouts"},
-    {"column": "aaa_hr", "label": "Triple-A home runs"},
-]
+# The facts use the dashboard's own values, formatting and percentiles (dashboard_analytics),
+# so every number in a summary is one the profile page shows beside it. The direction of each
+# statistic is worked out here, not by the language model.
+COMPARISON_MIN_PA = 100  # the profile's default benchmark ("Benchmark minimum AAA PA")
+STRENGTH_PERCENTILE = 60  # favorable percentile at or above this: listed as a strength
+CONCERN_PERCENTILE = 40  # at or below this: listed as a concern; in between: not listed
+SLIGHT_WOBA_GAP = 0.005  # prediction within this of the baseline: "slightly above/below"
 
-# TODO(#1/#8): use approved #1 rate features from player_features.csv once merged.
-# (key, label, numerator, denominator, format, meaning of a higher value)
-RATE_DEFINITIONS = [
-    ("avg", "Triple-A batting average (hits / at-bats)", "aaa_hits", "aaa_ab", "avg",
-     "more hits per at-bat"),
-    ("bb_rate", "Triple-A walk rate (walks / plate appearances)", "aaa_bb", "aaa_pa", "pct",
-     "walks more often"),
-    ("k_rate", "Triple-A strikeout rate (strikeouts / plate appearances)", "aaa_k", "aaa_pa", "pct",
-     "strikes out more often, which is generally unfavorable"),
-    ("hr_rate", "Triple-A home-run rate (home runs / plate appearances)", "aaa_hr", "aaa_pa", "pct",
-     "hits home runs more often"),
-]
+# key -> name, raw-higher phrase, raw-lower phrase, aliases used to find it in text, note.
+# Swing rate is left out: "swing" is a banned topic in the checks.
+STATS = {
+    "batting_avg": ("Batting average", "a higher batting average than most study hitters",
+                    "a lower batting average than most study hitters", ["batting average"], ""),
+    "aaa_hr": ("Home runs", "more home runs than most study hitters",
+               "fewer home runs than most study hitters",
+               ["home runs", "home run", "homers", "homer"],
+               "a season total that also reflects playing time"),
+    "k_pct": ("Strikeout rate", "strikes out more often than most study hitters",
+              "strikes out less often than most study hitters",
+              ["strikeout rate", "strikeouts", "strikeout", "strikes out", "struck out",
+               "striking out", "strike out"], ""),
+    "bb_pct": ("Walk rate", "walks more often than most study hitters",
+               "walks less often than most study hitters",
+               ["walk rate", "walks", "walked", "walk"], ""),
+    "contact_rate": ("Contact rate", "makes contact more often than most study hitters",
+                     "makes contact less often than most study hitters", ["contact"], ""),
+    "hard_hit_rate": ("Hard-hit rate", "hits the ball hard more often than most study hitters",
+                      "hits the ball hard less often than most study hitters",
+                      ["hard-hit", "hard hit", "hits the ball hard", "hit the ball hard"], ""),
+    "ev_mean": ("Average exit velocity", "a higher average exit velocity than most study hitters",
+                "a lower average exit velocity than most study hitters",
+                ["average exit velocity", "exit velocity"], ""),
+    "ev_p90": ("90th-percentile exit velocity",
+               "a higher 90th-percentile exit velocity than most study hitters",
+               "a lower 90th-percentile exit velocity than most study hitters",
+               ["90th-percentile exit velocity", "90th percentile exit velocity"], ""),
+}
+LOWER_IS_BETTER = {"k_pct"}  # matches the profile chart's flipped strikeout percentile
 
 LIMITATIONS = [
     "MLB wOBA outcomes are provisional and independent validation is still pending, so model "
@@ -56,23 +75,44 @@ LIMITATIONS = [
     "projected batting line.",
 ]
 
-SYSTEM_PROMPT = """You write short, factual baseball summaries for a research project.
-Use ONLY the facts supplied by the user. Follow every rule:
-1. Write exactly these headings, each on its own line followed by 1-3 plain sentences: {headings}.
-2. Every number you write must appear in the facts. Do not calculate new numbers.
-3. Do not mention injuries, health, swing or mechanics, scouting opinions, defense, speed,
-   attitude, coaching, or reasons for a promotion or demotion. None of these are in the facts.
-4. Only say a player is above, below, better or worse than other hitters when a percentile
-   comparison is supplied, and describe it in the stated direction.
-5. {outlook_rule}
-6. Do not add a title, bullet points, or any other heading."""
+SYSTEM_PROMPT = """You write short, factual summaries of a baseball hitter's Triple-A season.
+Follow every rule:
+1. Write exactly these headings, each on its own line: {headings}. Under each heading write one or two plain sentences. Do not use bullet points, lists or any other heading.
+2. Under Strengths, write only about the statistics listed under Strengths. Under Concerns, write only about the statistics listed under Concerns. If a list says none, say that no statistic stands out.
+3. Write each number exactly as given, in the same sentence as the name of its statistic. Do not calculate new numbers. Do not mention any statistic that is not listed.
+4. Keep the direction words exactly as given, such as "more often" or "fewer". Never reverse them.
+5. Do not mention injuries, health, swing or mechanics, scouting opinions, defense, speed, attitude, coaching, or reasons for a promotion or demotion.
+6. {outlook_rule}"""
 
 OUTLOOK_RULE = (
-    "Under MLB outlook, describe the predicted next-season MLB wOBA as the statistical model's "
-    "estimate, compare it with the training-average baseline only as supplied, and say the "
-    "result is preliminary."
+    "Under MLB outlook, write one or two sentences that state the model's predicted wOBA and its "
+    "comparison with the baseline exactly as given, and say the prediction is preliminary."
 )
 NO_OUTLOOK_RULE = "There is no model prediction; do not write an MLB outlook or forecast."
+
+# One worked example (an invented hitter) shown before the real facts: a 1.5B model copies the
+# layout of what it sees, so it sees plain sentences under the exact headings.
+EXAMPLE_FACTS = (
+    "Player: Sample Hitter. Triple-A season 2024, 410 plate appearances.\n"
+    "Strengths: Walk rate 12.4%, walks more often than most study hitters (81st percentile). "
+    "Contact rate 80.2%, makes contact more often than most study hitters (77th percentile).\n"
+    "Concerns: Home runs 4, fewer home runs than most study hitters (18th percentile; a season "
+    "total that also reflects playing time)."
+)
+EXAMPLE_OUTLOOK_FACTS = (
+    "MLB outlook: the statistical model predicts a 2025 MLB wOBA of .301, below the "
+    "training-average baseline of .310. This prediction is preliminary."
+)
+EXAMPLE_ANSWER = (
+    "Strengths\nSample Hitter walks more often than most study hitters, with a walk rate of "
+    "12.4% (81st percentile). His contact rate of 80.2% is also higher than most study hitters "
+    "(77th percentile).\n\nConcerns\nHe hit 4 home runs, fewer than most study hitters "
+    "(18th percentile)."
+)
+EXAMPLE_OUTLOOK_ANSWER = (
+    "\n\nMLB outlook\nThe statistical model predicts a 2025 MLB wOBA of .301, below the "
+    "training-average baseline of .310. This prediction is preliminary."
+)
 
 BANNED_PATTERNS = {
     "injury or health": r"\binjur|\bhealth|\bhurt\b|\binjured\b|\brehab",
@@ -81,6 +121,9 @@ BANNED_PATTERNS = {
     "defense or speed": r"\bdefen[cs]|\bglove|\barm strength|\bspeed\b|\bstolen bases?\b|\bsprint",
     "promotion reason": r"\bpromot|\bdemot|\bcalled up because|\bsent down",
     "certainty": r"\bguarantee|\bdefinitely\b|\bcertain to\b|\bwill surely",
+    "a statistic that was not supplied": (
+        r"\bdoubles?\b|\btriples?\b(?!-A)|\bRBIs?\b|\bruns batted|\bOPS\b|\bOBP\b|\bon-base"
+        r"|\bslugging|\bSLG\b|\bBABIP\b|\bISO\b|\bWAR\b|\bbarrels?\b|\blaunch angle"),
 }
 PEER_COMPARISON = re.compile(
     r"\b(above|below)[- ](average|the league|league|his peers|most|other)|\bleague[- ]average"
@@ -88,16 +131,25 @@ PEER_COMPARISON = re.compile(
     r"|\belite\b|\b(top|bottom) \d", re.IGNORECASE,
 )
 NUMBER = re.compile(r"(?<![\w.])(?:\d+(?:\.\d+)?|\.\d+)")
-
+BULLET = re.compile(r"(?:^|\s)[-•*]\s")
+PLAYING_TIME = re.compile(r"\bplaying time\b|\bopportunit", re.IGNORECASE)
+SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+_ALIASES = sorted(((alias, key) for key, spec in STATS.items() for alias in spec[3]),
+                  key=lambda pair: -len(pair[0]))
+ALIAS_KEY = {alias: key for alias, key in _ALIASES}
+MENTION = re.compile(r"\b(" + "|".join(re.escape(a) for a, _ in _ALIASES) + r")\b", re.IGNORECASE)
+CLAUSE_BREAK = re.compile(r"[,;:]|\b(?:and|but|while|although|whereas)\b", re.IGNORECASE)
+HIGH_WORDS = re.compile(r"\b(high|higher|highest|above|more|many|greater)\b", re.IGNORECASE)
+LOW_WORDS = re.compile(r"\b(low|lower|lowest|below|fewer|fewest|less|few)\b", re.IGNORECASE)
+GOOD_WORDS = re.compile(r"\b(strong|good|solid|excellent|impressive|elite|great|best|standout)\b",
+                        re.IGNORECASE)
+BAD_WORDS = re.compile(r"\b(poor|weak\w*|struggl\w*|worst|lacking)\b", re.IGNORECASE)
+PREDICTION_CONTEXT = re.compile(r"woba|baseline|predict|model|forecast", re.IGNORECASE)
 
 # --------------------------------------------------------------------------- formatting
 
 def format_woba(value: float) -> str:
     return f"{value:.3f}".removeprefix("0")
-
-
-def format_rate(value: float, kind: str) -> str:
-    return format_woba(value) if kind == "avg" else f"{100 * value:.1f}%"
 
 
 def ordinal(n: int) -> str:
@@ -112,35 +164,45 @@ def file_version(path) -> str:
 
 # --------------------------------------------------------------------------- facts
 
-def _rate(row, numerator, denominator):
-    numerator, denominator = row.get(numerator), row.get(denominator)
-    if pd.isna(numerator) or pd.isna(denominator) or denominator == 0:
-        return None
-    return float(numerator) / float(denominator)
+def input_data_version(paths) -> str:
+    """One identifier for every input file the app read (missing files are skipped)."""
+    files = sorted({Path(p).resolve() for p in paths if Path(p).is_file()})
+    if len(files) == 1:
+        return file_version(files[0])
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(file_version(path).encode())
+    return "sha256:" + digest.hexdigest()
 
 
-def same_season_comparisons(frame: pd.DataFrame, row) -> list[dict]:
-    """Percentile of each rate among same-season study hitters (deterministic, no LLM).
+def _value(row, key: str) -> str:
+    value = fmt(row, key) if key in SETTINGS else "—"
+    return "unavailable" if value == "—" else value
 
-    TODO(#1/#8): switch to the approved comparison features once #8's table is merged.
+
+def profile_statistics(frame: pd.DataFrame, row) -> list[dict]:
+    """The profile chart's percentiles at its default benchmark, sorted into strengths and
+    concerns in code (deterministic, no LLM).
+
+    Uses dashboard_analytics.percentiles, so the midrank and the strikeout-rate direction
+    (higher percentile = fewer strikeouts) match the "Relative performance" chart.
     """
-    peers = frame.loc[frame.season.eq(row["season"])]
-    comparisons = []
-    for key, label, numerator, denominator, _, higher in RATE_DEFINITIONS:
-        value = _rate(row, numerator, denominator)
-        values = (peers[numerator] / peers[denominator].where(peers[denominator] > 0)).dropna()
-        if value is None or len(values) < 2:
+    peers = qualified(frame, int(row["season"]), COMPARISON_MIN_PA)
+    stats = []
+    for item in percentiles(row, peers).itertuples(index=False):
+        if item.key not in STATS:
             continue
-        below = int((values < value).sum())
-        ties = int((values == value).sum())
-        percentile = round(100 * (below + 0.5 * ties) / len(values))
-        percentile = min(max(percentile, 1), 99)
-        comparisons.append({
-            "key": key,
-            "label": f"{label}, compared with {len(values)} study hitters in {row['season']}",
-            "value": f"{ordinal(percentile)} percentile (a higher percentile means {higher})",
+        name, higher, lower, _, note = STATS[item.key]
+        percentile = min(max(round(item.percentile), 1), 99)  # favorable direction
+        raw_higher = (percentile < 50) if item.key in LOWER_IS_BETTER else (percentile >= 50)
+        group = ("strength" if percentile >= STRENGTH_PERCENTILE else
+                 "concern" if percentile <= CONCERN_PERCENTILE else "neutral")
+        stats.append({
+            "key": item.key, "name": name, "value": item.value, "percentile": percentile,
+            "group": group, "raw_side": "higher" if raw_higher else "lower",
+            "phrase": higher if raw_higher else lower, "note": note,
         })
-    return comparisons
+    return stats
 
 
 @dataclass(frozen=True)
@@ -157,7 +219,7 @@ class SavedPrediction:
 
 
 def load_prediction_tables(predictions_path, metrics_path):
-    """Load #4's saved run. TODO(#9): replace with #9's table-loading interface."""
+    """Load #4's saved run (scripts/train_models.py), or (None, None) if it is missing."""
     predictions_path, metrics_path = Path(predictions_path), Path(metrics_path)
     if not predictions_path.exists() or not metrics_path.exists():
         return None, None
@@ -194,39 +256,40 @@ def find_prediction(predictions, metrics, player_id, season, model="ridge"):
     )
 
 
-def build_facts(row, *, prediction: SavedPrediction | None, comparisons: list[dict],
-                data_version: str, display_settings=DEFAULT_SUMMARY_STATS) -> dict:
-    """Canonical fact sheet. Every value is the exact string shown to the language model."""
-    statistics = []
-    for setting in display_settings:
-        value = row.get(setting["column"])
-        statistics.append({"label": setting["label"],
-                           "value": "unavailable" if pd.isna(value) else str(int(value))})
-    rates = []
-    for _, label, numerator, denominator, kind, _ in RATE_DEFINITIONS:
-        value = _rate(row, numerator, denominator)
-        rates.append({"label": label,
-                      "value": "unavailable" if value is None else format_rate(value, kind)})
+def baseline_comparison(predicted: str, baseline: str) -> str:
+    """How the formatted prediction compares with the formatted baseline, in words."""
+    gap = float(predicted) - float(baseline)
+    if predicted == baseline:
+        return "equal to"
+    side = "above" if gap > 0 else "below"
+    return f"slightly {side}" if abs(gap) < SLIGHT_WOBA_GAP else side
+
+
+def build_facts(row, *, prediction: SavedPrediction | None, stats: list[dict],
+                data_version: str) -> dict:
+    """Canonical fact sheet. Values are formatted as the profile page formats them."""
+    pa = row.get("aaa_pa")
     facts = {
         "player": {"player_id": int(row["player_id"]), "name": str(row["name"]),
                    "season": int(row["season"]), "outcome_year": int(row["outcome_year"])},
-        "statistics": statistics,
-        "rates": rates,
-        "comparisons": comparisons,
+        "plate_appearances": _value(row, "aaa_pa"),
+        "stats": stats,
+        "below_benchmark": bool(stats) and bool(pd.notna(pa) and pa < COMPARISON_MIN_PA),
         "prediction": None,
         "limitations": list(LIMITATIONS),
         "versions": {"input_data_version": data_version},
     }
     if prediction is not None:
+        predicted = format_woba(prediction.y_pred)
+        baseline = None if prediction.baseline is None else format_woba(prediction.baseline)
         facts["prediction"] = {
             "model": prediction.model,
-            "predicted_next_season_mlb_woba": format_woba(prediction.y_pred),
-            "training_average_baseline_woba": (None if prediction.baseline is None
-                                               else format_woba(prediction.baseline)),
+            "predicted_next_season_mlb_woba": predicted,
+            "training_average_baseline_woba": baseline,
+            "baseline_comparison": None if baseline is None else baseline_comparison(
+                predicted, baseline),
             "outcome_year": prediction.outcome_year,
             "split": prediction.split,
-            "observed_provisional_mlb_woba": (None if prediction.y_true is None
-                                              else format_woba(prediction.y_true)),
         }
         facts["versions"].update({
             "model": prediction.model,
@@ -238,16 +301,18 @@ def build_facts(row, *, prediction: SavedPrediction | None, comparisons: list[di
 
 
 def facts_for_player(frame, player_id, season, *, predictions, metrics, data_version,
-                     model="ridge", display_settings=DEFAULT_SUMMARY_STATS) -> dict:
-    """Build facts by player ID and season (never by name). Shared by the script and the app."""
+                     model="ridge") -> dict:
+    """Build facts by player ID and season (never by name). Shared by the script and the app.
+
+    ``frame`` is the dashboard's table from ``dashboard_analytics.load_data()``.
+    """
     rows = frame.loc[frame.player_id.eq(player_id) & frame.season.eq(season)]
     if len(rows) != 1:
         raise KeyError(f"Expected one row for player {player_id}, season {season}; got {len(rows)}")
     row = rows.iloc[0]
     return build_facts(
         row, prediction=find_prediction(predictions, metrics, player_id, season, model),
-        comparisons=same_season_comparisons(frame, row), data_version=data_version,
-        display_settings=display_settings,
+        stats=profile_statistics(frame, row), data_version=data_version,
     )
 
 
@@ -257,40 +322,58 @@ def headings_for(facts) -> tuple[str, ...]:
     return HEADINGS_WITH_PREDICTION if facts["prediction"] else HEADINGS_WITHOUT_PREDICTION
 
 
+def _stat_sentence(stat) -> str:
+    detail = f"{ordinal(stat['percentile'])} percentile" + (
+        f"; {stat['note']}" if stat["note"] else "")
+    return f"{stat['name']} {stat['value']}, {stat['phrase']} ({detail})."
+
+
 def _fact_lines(facts) -> list[str]:
+    """Plain sentences, one line per heading, labelled exactly as the answer's headings."""
     player = facts["player"]
-    lines = [f"Player: {player['name']}", f"Triple-A season: {player['season']}"]
-    lines += [f"{item['label']}: {item['value']}" for item in facts["statistics"] + facts["rates"]]
-    lines += [f"{item['label']}: {item['value']}" for item in facts["comparisons"]]
-    if not facts["comparisons"]:
+    pa = facts["plate_appearances"]
+    lines = [f"Player: {player['name']}. Triple-A season {player['season']}"
+             + ("." if pa == "unavailable" else f", {pa} plate appearances.")]
+    if not facts["stats"]:
         lines.append("No comparisons with other hitters are supplied.")
+    for group, title, none in [
+            ("strength", "Strengths", "None of the statistics is clearly better than most"),
+            ("concern", "Concerns", "None of the statistics is clearly worse than most")]:
+        listed = [_stat_sentence(s) for s in facts["stats"] if s["group"] == group]
+        lines.append(f"{title}: " + (" ".join(listed) if listed else f"{none} study hitters."))
+    if facts.get("below_benchmark"):
+        lines.append(f"Note: this player had fewer than {COMPARISON_MIN_PA} Triple-A plate "
+                     "appearances, so the comparisons use a group the player is not part of.")
     prediction = facts["prediction"]
     if prediction:
-        year = prediction["outcome_year"]
-        lines.append(f"Statistical model ({prediction['model']}) predicted {year} MLB wOBA: "
-                     f"{prediction['predicted_next_season_mlb_woba']}")
+        text = (f"MLB outlook: the statistical model predicts a {prediction['outcome_year']} "
+                f"MLB wOBA of {prediction['predicted_next_season_mlb_woba']}")
         if prediction["training_average_baseline_woba"]:
-            lines.append("Training-average baseline wOBA (the same value for every player): "
-                         f"{prediction['training_average_baseline_woba']}")
-        if prediction["observed_provisional_mlb_woba"]:
-            lines.append(f"Observed {year} MLB wOBA, provisional and held out from training: "
-                         f"{prediction['observed_provisional_mlb_woba']}")
+            text += (f", {prediction['baseline_comparison']} the training-average baseline of "
+                     f"{prediction['training_average_baseline_woba']}")
+        lines.append(text + ". This prediction is preliminary.")
     else:
         lines.append("No saved model prediction is available.")
-    lines.append("wOBA is a batting statistic that weights each way of reaching base.")
-    lines += [f"Limitation: {text}" for text in facts["limitations"]]
     return lines
 
 
 def build_messages(facts) -> list[dict]:
-    rule = OUTLOOK_RULE if facts["prediction"] else NO_OUTLOOK_RULE
+    with_outlook = facts["prediction"] is not None
+    rule = OUTLOOK_RULE if with_outlook else NO_OUTLOOK_RULE
     system = SYSTEM_PROMPT.format(headings=", ".join(headings_for(facts)), outlook_rule=rule)
+    example_facts = EXAMPLE_FACTS + ("\n" + EXAMPLE_OUTLOOK_FACTS if with_outlook else
+                                     "\nNo saved model prediction is available.")
+    example_answer = EXAMPLE_ANSWER + (EXAMPLE_OUTLOOK_ANSWER if with_outlook else "")
     return [{"role": "system", "content": system},
-            {"role": "user", "content": "Facts:\n" + "\n".join(_fact_lines(facts))}]
+            {"role": "user", "content": example_facts},
+            {"role": "assistant", "content": example_answer},
+            {"role": "user", "content": "\n".join(_fact_lines(facts))}]
 
 
 def prompt_sha() -> str:
-    template = json.dumps([SYSTEM_PROMPT, OUTLOOK_RULE, NO_OUTLOOK_RULE, PROMPT_VERSION])
+    template = json.dumps([SYSTEM_PROMPT, OUTLOOK_RULE, NO_OUTLOOK_RULE, EXAMPLE_FACTS,
+                           EXAMPLE_OUTLOOK_FACTS, EXAMPLE_ANSWER, EXAMPLE_OUTLOOK_ANSWER,
+                           PROMPT_VERSION])
     return "sha256:" + hashlib.sha256(template.encode()).hexdigest()
 
 
@@ -324,14 +407,6 @@ def parse_sections(text: str, headings) -> dict[str, str]:
     return sections
 
 
-def _allowed_numbers(facts) -> list[str]:
-    visible = {key: facts[key] for key in
-               ("statistics", "rates", "comparisons", "prediction", "limitations")}
-    visible["player"] = {k: v for k, v in facts["player"].items() if k != "player_id"}
-    numbers = NUMBER.findall(json.dumps(visible))
-    return sorted(set(numbers + ["1", "2", "3"]))  # small counting words are harmless
-
-
 def _matches_fact(number: str, allowed: list[str]) -> bool:
     value = float(number)
     decimals = len(number.split(".")[1]) if "." in number else 0
@@ -342,29 +417,102 @@ def _matches_fact(number: str, allowed: list[str]) -> bool:
     return False
 
 
+def _mentions(sentence: str) -> list[tuple[str, int, int]]:
+    """Statistics named in a sentence, as (key, start, end), longest alias first."""
+    return [(ALIAS_KEY[m.group(1).lower()], m.start(), m.end()) for m in MENTION.finditer(sentence)]
+
+
+def _sentence_numbers(sentence: str, keys, facts) -> list[str]:
+    """Numbers a sentence may use: those of the statistics it names, plus context."""
+    player = facts["player"]
+    allowed = [str(player["season"]), str(player["outcome_year"]), "1", "2", "3"]
+    stats = {s["key"]: s for s in facts["stats"]}
+    for key in keys:
+        if key in stats:
+            allowed += NUMBER.findall(stats[key]["value"]) + [str(stats[key]["percentile"])]
+        allowed += NUMBER.findall(STATS[key][0])  # the 90 in "90th-percentile exit velocity"
+    if "plate appearance" in sentence.lower():
+        allowed += NUMBER.findall(facts["plate_appearances"]) + [str(COMPARISON_MIN_PA)]
+    prediction = facts["prediction"]
+    if prediction and PREDICTION_CONTEXT.search(sentence):
+        allowed += [v for v in (prediction["predicted_next_season_mlb_woba"],
+                                prediction["training_average_baseline_woba"]) if v]
+    return allowed
+
+
+def _direction_windows(sentence: str, mentions):
+    """For each mention: up to 3 words before it and the text after it, both within its clause."""
+    for i, (key, start, end) in enumerate(mentions):
+        before = sentence[mentions[i - 1][2] if i else 0:start]
+        before = " ".join(CLAUSE_BREAK.split(before)[-1].split()[-3:])
+        after = sentence[end:mentions[i + 1][1] if i + 1 < len(mentions) else len(sentence)]
+        yield key, before + " " + CLAUSE_BREAK.split(after)[0]
+
+
+def _statistic_checks(heading: str, body: str, facts: dict) -> list[str]:
+    """Numbers sit beside their own statistic; directions and sections match the facts."""
+    failures = []
+    stats = {s["key"]: s for s in facts["stats"]}
+    previous: list[str] = []
+    for sentence in SENTENCE.split(body):
+        mentions = _mentions(sentence)
+        keys = [key for key, _, _ in mentions] or previous  # "This ranks..." refers back
+        allowed = _sentence_numbers(sentence, keys, facts)
+        for number in NUMBER.findall(sentence):
+            if not _matches_fact(number, allowed):
+                failures.append(f"{heading}: number {number} is not a supplied value of the "
+                                "statistic it describes")
+        for key, window in _direction_windows(sentence, mentions):
+            stat, name = stats.get(key), STATS[key][0]
+            if stat is None or stat["group"] == "neutral":
+                failures.append(f"{heading}: mentions {name.lower()}, which was not listed")
+                continue
+            if heading == "Strengths" and stat["group"] == "concern":
+                failures.append(f"Strengths: {name.lower()} was listed as a concern")
+            if heading == "Concerns" and stat["group"] == "strength":
+                failures.append(f"Concerns: {name.lower()} was listed as a strength")
+            wrong = []
+            if stat["raw_side"] == "lower":
+                wrong += HIGH_WORDS.findall(window)
+            else:
+                wrong += LOW_WORDS.findall(window)
+            wrong += (BAD_WORDS if stat["percentile"] >= 50 else GOOD_WORDS).findall(window)
+            if wrong:
+                failures.append(
+                    f"{heading}: calls {name.lower()} '{wrong[0].lower()}', but it is "
+                    f"{stat['raw_side']} than most study hitters "
+                    f"({ordinal(stat['percentile'])} percentile)")
+        if mentions:
+            previous = [key for key, _, _ in mentions]
+    return failures
+
+
 def check_report(sections: dict[str, str], facts: dict) -> list[str]:
     """Return reasons to reject the report; an empty list means it passed."""
     failures = []
-    allowed = _allowed_numbers(facts)
     for heading, body in sections.items():
         words = len(body.split())
         if words > MAX_SECTION_WORDS:
             failures.append(f"{heading}: {words} words exceeds {MAX_SECTION_WORDS}")
-        for number in NUMBER.findall(body):
-            if not _matches_fact(number, allowed):
-                failures.append(f"{heading}: number {number} is not in the supplied facts")
+        if BULLET.search(body):
+            failures.append(f"{heading}: uses bullet points or a list")
         for topic, pattern in BANNED_PATTERNS.items():
             if re.search(pattern, body, re.IGNORECASE):
                 failures.append(f"{heading}: unsupported claim about {topic}")
-        if not facts["comparisons"] and PEER_COMPARISON.search(body):
+        # The home-run note is a general caveat. Copied word for word it is fine; turned into a
+        # reason ("only 2 home runs, reflecting his playing time") it is a claim the facts lack.
+        if PLAYING_TIME.search(body.replace(STATS["aaa_hr"][4], "")):
+            failures.append(f"{heading}: unsupported claim about playing time")
+        if not facts["stats"] and PEER_COMPARISON.search(body):
             failures.append(f"{heading}: comparison with other hitters, but none was supplied")
+        failures += _statistic_checks(heading, body, facts)
     prediction = facts["prediction"]
     if prediction and OUTLOOK in sections:
         outlook = sections[OUTLOOK]
         if prediction["predicted_next_season_mlb_woba"] not in re.sub(r"\b0\.(?=\d)", ".", outlook):
             failures.append("MLB outlook: does not state the saved prediction")
         failures += _baseline_direction(outlook, prediction)
-    return failures
+    return list(dict.fromkeys(failures))  # each reason once, in order
 
 
 def _baseline_direction(outlook: str, prediction: dict) -> list[str]:

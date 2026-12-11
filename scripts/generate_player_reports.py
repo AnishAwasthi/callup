@@ -2,7 +2,8 @@
 """Generate readable player summaries with a local Hugging Face model (issue #10).
 
 Reports are written ahead of time to data/processed/player_reports/; the app only loads them.
-Requires `pip install -r requirements-llm.txt` and #4's saved run (scripts/train_models.py).
+Requires `pip install -r requirements-llm.txt`, #4's saved run (scripts/train_models.py) and
+the combined features (scripts/combine_features.py --rebuild), which the profile page shows.
 """
 from __future__ import annotations
 
@@ -14,26 +15,26 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from callup.contract import load
 from callup.player_summary import (
     PROMPT_VERSION,
     build_messages,
     facts_for_player,
-    file_version,
     fingerprint,
+    input_data_version,
     load_prediction_tables,
     make_report,
     prompt_sha,
     report_path,
 )
+from dashboard_analytics import data_paths, load_data
 
-DEFAULT_INPUT = Path("data/shared/processed/hitter_seasons.csv")  # TODO(#8): player_features.csv
 DEFAULT_REPORTS = Path("data/processed/player_reports")
 
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
+    parser.add_argument("--input", type=Path, default=None,
+                        help="One table to read instead of the dashboard's data files")
     parser.add_argument("--predictions", type=Path, default=Path("data/processed/predictions.csv"))
     parser.add_argument("--metrics", type=Path, default=Path("data/processed/model_metrics.json"))
     parser.add_argument("--model", default="ridge", help="Model rows to explain")
@@ -53,6 +54,15 @@ def parse_args(argv=None):
     if (args.player_id is None) != (args.season is None):
         parser.error("--player-id and --season must be given together")
     return args
+
+
+def load_frame(input_path=None):
+    """The dashboard's table (dashboard_analytics.load_data) and its data version.
+
+    With --input, only that file is read (it must hold every column the facts use).
+    """
+    paths = data_paths(input_path, input_path) if input_path else data_paths()
+    return load_data(*paths), input_data_version(paths)
 
 
 def select_keys(frame, predictions, args):
@@ -75,8 +85,7 @@ def is_current(path, facts, llm_config):
 
 def main(argv=None, generator=None):
     args = parse_args(argv)
-    frame = load(args.input)
-    data_version = file_version(args.input)
+    frame, data_version = load_frame(args.input)
     predictions, metrics = load_prediction_tables(args.predictions, args.metrics)
     keys = select_keys(frame, predictions, args)
 
@@ -117,7 +126,7 @@ def main(argv=None, generator=None):
 
     manifest = {
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "input": str(args.input), "input_data_version": data_version,
+        "input": str(args.input or "dashboard data"), "input_data_version": data_version,
         "predictions": str(args.predictions), "metrics": str(args.metrics), "model": args.model,
         "llm": llm_config, "llm_runtime": generator.config,
         "prompt_version": PROMPT_VERSION, "prompt_sha": prompt_sha(), "counts": counts,
