@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from callup.woba_audit import AB_EVENTS, HITS, KNOWN_EVENTS
+from mlb_players import select_mlb_player
 from pitch_intelligence import (
     CONTACT,
     HALF,
@@ -20,7 +21,8 @@ from pitch_intelligence import (
 DEMO_PLAYER = 592450
 DEMO_DATE = "2024-04-26"
 DEMO_PATH = Path("data/shared/pitches/mlb_2024.csv.gz")
-DEMO_GAME_ORDER = Path("validation/references/what_changed_judge_2024_game_order.csv")
+GAME_ORDER = Path("validation/references/what_changed_mlb_game_order.csv")
+HITTER_COVERAGE = Path("validation/references/what_changed_mlb_coverage.csv")
 PA_KEY = ["game_pk", "at_bat_number"]
 WINDOW = 50
 MIN_SAMPLE = 20
@@ -44,7 +46,7 @@ def game_dates(pitches):
     return dates.where(dates.dt.strftime("%Y-%m-%d").eq(pitches.game_date))
 
 
-def prepare_pas(pitches, cutoff=None):
+def validated_pas(pitches, cutoff=None):
     """Validate recorded PA and pitch keys before using them for rates or review."""
     dates = game_dates(pitches)
     if dates.isna().any():
@@ -86,11 +88,16 @@ def prepare_pas(pitches, cutoff=None):
     terminals = terminals.merge(event_counts.rename("event_count"), on=PA_KEY, how="left")
     terminal = terminals.loc[terminals.events.isin(COMPLETED_EVENTS) & terminals.event_count.eq(1)]
 
+    coverage = {"excluded_pa": len(sequence) - len(terminal), "duplicate_rows": duplicates}
+    return terminal, ordered, rows[["game_date", "game_pk"]].drop_duplicates(), coverage
+
+
+def prepare_pas(pitches, cutoff=None):
+    terminal, ordered, games, coverage = validated_pas(pitches, cutoff)
     game_key = ["game_date", "game_pk"]
-    games = rows[game_key].drop_duplicates()
     same_day = games.loc[games.duplicated("game_date", keep=False)]
     if not same_day.empty:
-        schedule = pd.read_csv(DEMO_GAME_ORDER, usecols=[*game_key, "game_number"])
+        schedule = pd.read_csv(GAME_ORDER, usecols=[*game_key, "game_number"])
         same_day = same_day.merge(schedule, on=game_key, how="left", validate="one_to_one")
         if (
             not same_day.game_number.isin([1, 2]).all()
@@ -98,9 +105,9 @@ def prepare_pas(pitches, cutoff=None):
         ):
             raise ValueError("The schedule is missing a verified order for games on the same date.")
         terminal = terminal.merge(same_day, on=game_key, how="left", validate="many_to_one")
+        terminal["game_number"] = terminal.game_number.fillna(1).astype(int)
     else:
         terminal = terminal.assign(game_number=1)
-    coverage = {"excluded_pa": len(sequence) - len(terminal), "duplicate_rows": duplicates}
     return terminal.sort_values(["game_date", "game_number", *PA_KEY]), ordered, coverage
 
 
@@ -255,7 +262,7 @@ def show_review(stretches, family):
         )
         examples["strikeout"] = examples.events.isin(STRIKEOUTS)
         example = examples.sort_values(
-            ["misses", "strikeout", "game_date", *PA_KEY], ascending=False
+            ["misses", "strikeout", "game_date", "game_number", *PA_KEY], ascending=False
         ).iloc[0]
         reviews.append((label, example, pitches))
     _, recent, recent_pitches = stretches[-1]
@@ -309,13 +316,38 @@ def show_what_changed():
         unsafe_allow_html=True,
     )
     st.title("What Changed?")
-    st.caption("Aaron Judge · MLB · 2024 shared Statcast snapshot")
     try:
-        with st.spinner("Reading Aaron Judge’s pitch records…"):
-            rows = read_pitches(str(DEMO_PATH), DEMO_PATH.stat().st_mtime_ns, (DEMO_PLAYER,), False)
+        hitters = pd.read_csv(HITTER_COVERAGE)
+    except (OSError, ValueError) as exc:
+        st.error(f"Could not read the MLB hitter coverage catalog. {exc}")
+        return
+    if hitters.empty:
+        st.info("No hitters have 100 completed plate appearances in a shared MLB season.")
+        return
+    names = hitters.drop_duplicates("batter").set_index("batter")["name"].to_dict()
+    player = select_mlb_player(names, key="what_changed_player", default=DEMO_PLAYER)
+    seasons = sorted(hitters.loc[hitters.batter.eq(player), "season"].tolist(), reverse=True)
+    season = st.selectbox(
+        "MLB season",
+        seasons,
+        index=seasons.index(2024) if player == DEMO_PLAYER and 2024 in seasons else 0,
+        key=f"what_changed_season_{player}",
+    )
+    name = names[player]
+    path = DEMO_PATH if season == 2024 else DEMO_PATH.with_name(f"mlb_{season}.csv.gz")
+    results = st.empty()
+    try:
+        with st.spinner(f"Reading {name}’s pitch records…"):
+            rows = read_pitches(str(path), path.stat().st_mtime_ns, (player,), False)
     except (OSError, ValueError, pd.errors.ParserError) as exc:
         st.error(f"Could not read the shared MLB pitch snapshot. {exc}")
         return
+    with results.container():
+        show_hitter_comparison(rows, player, season, name)
+
+
+def show_hitter_comparison(rows, player, season, name):
+    st.caption(f"{name} · MLB · {season} shared Statcast snapshot")
     if rows.empty:
         st.info("The shared snapshot has no pitch records for this hitter.")
         return
@@ -327,12 +359,17 @@ def show_what_changed():
         )
         return
     start, end = dates.min().date(), dates.max().date()
+    default = (
+        min(max(pd.Timestamp(DEMO_DATE).date(), start), end)
+        if (player, season) == (DEMO_PLAYER, 2024)
+        else end
+    )
     cutoff = st.date_input(
         "Compare through",
-        value=min(max(pd.Timestamp(DEMO_DATE).date(), start), end),
+        value=default,
         min_value=start,
         max_value=end,
-        key="what_changed_cutoff",
+        key=f"what_changed_cutoff_{player}_{season}",
     )
     try:
         available, stretches, coverage = compare_stretches(rows, cutoff.isoformat())
@@ -362,7 +399,7 @@ def show_what_changed():
     )
     st.caption("Dates can overlap when one stretch ends and the next starts on the same game day.")
 
-    st.subheader("What pitchers threw and how Judge responded")
+    st.subheader(f"What pitchers threw and how {name} responded")
     rates = {
         family: [family_rates(pitches, family) for _, _, pitches in stretches]
         for family in (*FAMILIES, OTHER)
@@ -418,7 +455,10 @@ def show_what_changed():
     summary, focus = takeaway(paired, incomplete=incomplete)
     st.subheader("Where pitchers worked")
     family = st.selectbox(
-        "Pitch family for zone comparison", list(FAMILIES), index=list(FAMILIES).index(focus)
+        "Pitch family for zone comparison",
+        list(FAMILIES),
+        index=list(FAMILIES).index(focus),
+        key=f"what_changed_family_{player}_{season}_{cutoff}",
     )
     st.table(
         pd.DataFrame(

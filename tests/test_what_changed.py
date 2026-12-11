@@ -175,7 +175,7 @@ def test_page_shows_comparisons_and_review_sequences():
     ]
     assert "Single · Game 745759, PA 24" in app.expander[2].label
     assert app.expander[2].table[0].value["Result"].tolist() == ["Hit into play"]
-    app.selectbox[0].set_value("Fastball").run()
+    app.selectbox(key="what_changed_family_592450_2024_2024-04-26").set_value("Fastball").run()
     assert not app.exception
     assert app.table[2].value["Outside zone / located"].tolist() == [
         "60.0% (63/105)",
@@ -184,7 +184,7 @@ def test_page_shows_comparisons_and_review_sequences():
     pd.testing.assert_frame_equal(
         app.table[1].value.set_index(["Pitch family", "Measure"]), comparison
     )
-    app.selectbox[0].set_value("Breaking ball").run()
+    app.selectbox(key="what_changed_family_592450_2024_2024-04-26").set_value("Breaking ball").run()
     assert app.table[2].value["Outside zone / located"].tolist() == [
         "64.0% (57/89)",
         "69.4% (59/85)",
@@ -206,3 +206,49 @@ def test_page_shows_comparisons_and_review_sequences():
     app.button(key="nav_Players").click().run()
     assert not app.exception
     assert app.selectbox(key="selected_player").value
+
+
+def test_page_switches_hitters_and_limits_seasons_to_valid_coverage():
+    app = AppTest.from_file(
+        Path(__file__).resolve().parents[1] / "app.py", default_timeout=30
+    ).run()
+    app.button(key="nav_What Changed?").click().run()
+    app.selectbox(key="what_changed_player").set_value(660271).run()
+    assert not app.exception and not app.error
+    assert app.selectbox(key="what_changed_season_660271").value == 2025
+    assert app.date_input[0].value.year == 2025
+    assert any("Shohei Ohtani" in heading.value for heading in app.subheader)
+    assert app.table[0].value.set_index("Measure").loc["Completed PA"].tolist() == ["50", "50"]
+    assert len(app.expander) >= 2
+
+    app.selectbox(key="what_changed_season_660271").set_value(2023).run()
+    assert not app.exception and not app.error
+    assert app.date_input[0].value.year == 2023
+    assert app.table[0].value.set_index("Measure").loc["Completed PA"].tolist() == ["50", "50"]
+
+    # Agustín Ramírez has sufficient coverage in only one snapshot.
+    app.selectbox(key="what_changed_player").set_value(682663).run()
+    assert not app.exception and not app.error
+    assert app.selectbox(key="what_changed_season_682663").options == ["2025"]
+    assert app.date_input[0].value.year == 2025
+    assert any("Agustín Ramírez" in heading.value for heading in app.subheader)
+    assert app.table[0].value.set_index("Measure").loc["Completed PA"].tolist() == ["50", "50"]
+
+    app.selectbox(key="what_changed_player").set_value(592450).run()
+    assert not app.exception and not app.error
+    assert app.date_input[0].value == date(2024, 4, 26)
+
+
+def test_coverage_catalog_and_game_order_preserve_reference():
+    from dashboard_what_changed import GAME_ORDER, HITTER_COVERAGE
+
+    hitters = pd.read_csv(HITTER_COVERAGE)
+    assert hitters.groupby("season").size().to_dict() == {2023: 461, 2024: 455, 2025: 461}
+    assert hitters.batter.nunique() == 647
+    assert not hitters.duplicated(["season", "batter"]).any()
+    assert hitters.valid_pa.ge(100).all()
+    schedule = pd.read_csv(GAME_ORDER)
+    judge_schedule = pd.read_csv(
+        GAME_ORDER.with_name("what_changed_judge_2024_game_order.csv")
+    )
+    assert len(schedule.merge(judge_schedule)) == len(judge_schedule)
