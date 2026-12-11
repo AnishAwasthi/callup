@@ -1,6 +1,7 @@
 """Pitch location exploration using the approved shared pitch snapshot."""
 
 from hashlib import sha256
+from html import escape
 from pathlib import Path
 
 import altair as alt
@@ -66,13 +67,18 @@ Y_NAMES = ["Below", "Lower", "Middle", "Upper", "Above"]
 @st.cache_data(show_spinner=False, max_entries=10)
 def read_pitches(path, modified, ids, aaa):
     """Read only required columns in chunks; cache only selected cohort rows."""
-    cols = COLUMNS + (["in_cohort"] if aaa else [])
+    available = pd.read_csv(path, nrows=0).columns
+    cols = (
+        COLUMNS
+        + [c for c in ["woba_value", "woba_denom"] if c in available]
+        + (["in_cohort"] if aaa else [])
+    )
     parts = []
     for chunk in pd.read_csv(path, usecols=cols, chunksize=150_000):
         keep = chunk.batter.isin(ids)
         if aaa:
             keep &= chunk.in_cohort.astype(str).str.lower().isin(["true", "1"])
-        parts.append(chunk.loc[keep, COLUMNS])
+        parts.append(chunk.loc[keep, cols].drop(columns=["in_cohort"], errors="ignore"))
     return pd.concat(parts, ignore_index=True)
 
 
@@ -104,7 +110,9 @@ def summarize(frame):
     cells = pd.DataFrame({"cell": range(25)})
     cells["x"] = cells.cell % 5
     cells["y"] = cells.cell // 5
-    cells["location"] = [f"{Y_NAMES[y]} · {X_NAMES[x]}" for x, y in zip(cells.x, cells.y, strict=False)]
+    cells["location"] = [
+        f"{Y_NAMES[y]} · {X_NAMES[x]}" for x, y in zip(cells.x, cells.y, strict=False)
+    ]
     agg = frame.groupby("cell").agg(
         count=("cell", "size"),
         velocity=("release_speed", "mean"),
@@ -119,48 +127,124 @@ def summarize(frame):
     return cells
 
 
-def chart(cells, metric, domain, level, selected):
+def chart(cells, metric, domain, level, selected, size=210):
     pick = alt.selection_point(
         name="location", fields=["cell"], on="click", clear=False, toggle=False
     )
-    source = cells.assign(
-        display=cells[metric].map(lambda v: "—" if pd.isna(v) else f"{v:.1f}"),
-        selected=cells.cell.eq(selected),
+    source = cells.assign(selected=cells.cell.eq(selected), paint=cells[metric].fillna(domain[0]))
+    source = source.assign(x0=source.x, x1=source.x + 1, y0=source.y, y1=source.y + 1)
+    xaxis = alt.Axis(
+        values=[0.5, 1.5, 2.5, 3.5, 4.5],
+        labelExpr="['<−0.71','−0.47','0','0.47','>0.71'][floor(datum.value)]",
+        labelAngle=0,
+        labelFontSize=10,
+        title="Plate x (ft)",
+        titleFontSize=11,
+        labelPadding=5,
+    )
+    yaxis = alt.Axis(
+        values=[0.5, 1.5, 2.5, 3.5, 4.5],
+        labelExpr="['<0','0–⅓','⅓–⅔','⅔–1','>1'][floor(datum.value)]",
+        labelFontSize=10,
+        title="Normalized zone height",
+        titleFontSize=11,
+        labelPadding=5,
     )
     base = alt.Chart(source).encode(
-        x=alt.X("x:O", sort=list(range(5)), axis=None, title=None),
-        y=alt.Y("y:O", sort=list(reversed(range(5))), axis=None, title=None),
+        x=alt.X("x0:Q", scale=alt.Scale(domain=[0, 5], nice=False, zero=False), axis=xaxis),
+        x2="x1:Q",
+        y=alt.Y("y0:Q", scale=alt.Scale(domain=[0, 5], nice=False, zero=False), axis=yaxis),
+        y2="y1:Q",
     )
-    heat = base.mark_rect(strokeWidth=1).encode(
-        color=alt.Color(
-            f"{metric}:Q",
-            scale=alt.Scale(domain=domain, range=["#e9f1f3", "#21568a"]),
-            title={"frequency": "Share (%)", "velocity": "mph", "whiff_rate": "Whiff (%)"}[metric],
-        ),
-        stroke=alt.condition("datum.selected", alt.value("#14283c"), alt.value("#ffffff")),
-        tooltip=["location:N", "count:Q", alt.Tooltip(f"{metric}:Q", format=".2f")],
+    scale = alt.Scale(
+        domain=domain, range=["#08244c", "#377ad5", "#f1f3f7", "#f47878", "#c71631"], clamp=True
     )
-    # Null measures still get a clickable cell via an invisible hit target.
+    heat = base.mark_rect(stroke="#10263a", strokeWidth=0.4).encode(
+        color=alt.condition(
+            "isValid(datum." + metric + ")",
+            alt.Color("paint:Q", scale=scale, legend=None),
+            alt.value("#172738"),
+        )
+    )
+    perimeter = (
+        alt.Chart(pd.DataFrame({"x0": [1], "x1": [4], "y0": [1], "y1": [4]}))
+        .mark_rect(fillOpacity=0, stroke="#ffffff", strokeWidth=1.8)
+        .encode(x="x0:Q", x2="x1:Q", y="y0:Q", y2="y1:Q")
+    )
+    selected_layer = base.transform_filter("datum.selected").mark_rect(
+        fillOpacity=0, stroke="#ffcf77", strokeWidth=2.6
+    )
     target = (
-        base.mark_rect(opacity=0.001, color="#ffffff")
+        base.mark_rect(opacity=0.001, color="white")
         .encode(tooltip=["location:N", "count:Q", alt.Tooltip(f"{metric}:Q", format=".2f")])
         .add_params(pick)
     )
-    labels = base.mark_text(fontSize=12, fontWeight="bold").encode(
-        text="display:N",
-        color=alt.condition(
-            f"datum.{metric} > {(domain[0] + domain[1]) / 2}",
-            alt.value("white"),
-            alt.value("#14283c"),
-        ),
-    )
-    border = base.transform_filter(
-        "datum.x >= 1 && datum.x <= 3 && datum.y >= 1 && datum.y <= 3"
-    ).mark_rect(fillOpacity=0, stroke="#14283c", strokeWidth=1)
     return (
-        (heat + border + labels + target)
-        .properties(height=250, title=level)
+        (heat + perimeter + selected_layer + target)
+        .properties(width=size, height=size, title=level)
         .configure_view(stroke=None)
+        .configure_axis(
+            labelColor="#d9e3ee", titleColor="#d9e3ee", grid=False, domain=False, ticks=False
+        )
+        .configure_title(
+            color="#ffffff", fontSize=14, anchor="middle", offset=13, font="Roboto", fontWeight=600
+        )
+        .configure(background="transparent")
+    )
+
+
+def zone_metrics(frame, cell):
+    part = frame.loc[frame.cell.eq(cell)]
+    swings = int(part.swing.sum())
+    # BA is conditional on terminal at-bat events in this location.
+    hits = {"single", "double", "triple", "home_run"}
+    outs = {
+        "field_out",
+        "force_out",
+        "grounded_into_double_play",
+        "field_error",
+        "fielders_choice",
+        "fielders_choice_out",
+        "strikeout",
+        "strikeout_double_play",
+        "double_play",
+        "triple_play",
+    }
+    ab = part.events.isin(hits | outs).sum()
+    ba = part.events.isin(hits).sum() / ab if ab else None
+    woba = None
+    if {"woba_value", "woba_denom"}.issubset(part):
+        weights = pd.to_numeric(part.woba_value, errors="coerce")
+        denom = pd.to_numeric(part.woba_denom, errors="coerce")
+        valid = weights.notna() & denom.gt(0)
+        if valid.any():
+            woba = weights[valid].sum() / denom[valid].sum()
+
+    def decimal(v):
+        return f"{v:.3f}".lstrip("0") if v is not None else "—"
+
+    return [
+        str(len(part)),
+        decimal(ba),
+        decimal(woba),
+        f"{part.whiff.sum() / swings:.1%}" if swings else "—",
+    ]
+
+
+def selected_panel(loc, labels, cell):
+    x, y = cell % 5, cell // 5
+    squares = "".join(
+        f'<span class="{"active" if (i % 5, 4 - i // 5) == (x, y) else ""} {"inner" if 1 <= i % 5 <= 3 and 1 <= 4 - i // 5 <= 3 else "outer"}"></span>'
+        for i in range(25)
+    )
+    metrics = [zone_metrics(f, cell) for f, _ in loc]
+    rows = "".join(
+        f"<tr><th>{k}</th><td>{escape(a)}</td><td>{escape(b)}</td></tr>"
+        for k, a, b in zip(["Pitches", "BA", "wOBA", "Whiff%"], *metrics, strict=True)
+    )
+    st.markdown(
+        f'<div class="cu-zone-panel"><div class="cu-zone-identity"><div class="cu-zone">{squares}</div><div><div class="cu-zone-title">Selected zone</div><div class="cu-zone-location">{Y_NAMES[y]} · {X_NAMES[x]}</div><div class="cu-map-caption">Same region in both levels</div></div></div><table class="cu-table cu-zone-table"><thead><tr><th>Outcome</th><th>{escape(labels[0])}</th><th>{escape(labels[1])}</th></tr></thead><tbody>{rows}</tbody></table></div>',
+        unsafe_allow_html=True,
     )
 
 
@@ -185,9 +269,7 @@ def zone_detail(frame, cell, label):
         else "—",
     )
     if n < 20:
-        st.warning(
-            f"Only {n} pitches in this region. Rates and averages are descriptive and unstable with small samples."
-        )
+        st.caption(f"Small sample: {n} pitches. Rates and averages may be unstable.")
     st.caption(
         f"Swing rate {swings / n:.1%} · Whiff rate {selected.whiff.sum() / swings:.1%}"
         if swings
@@ -205,7 +287,7 @@ def zone_detail(frame, cell, label):
     )
     st.altair_chart(
         alt.Chart(counts)
-        .mark_bar(color="#21568a")
+        .mark_bar(color="#69aaff")
         .encode(
             y=alt.Y("Pitch result:N", sort="-x", title=None),
             x=alt.X("Count:Q", title="Pitches", axis=alt.Axis(tickMinStep=1)),
@@ -214,17 +296,20 @@ def zone_detail(frame, cell, label):
         .properties(height=max(95, 23 * len(counts))),
         width="stretch",
     )
-    with st.expander("Pitch result counts"):
-        st.dataframe(counts, hide_index=True, width="stretch")
-    events = selected.events.dropna()
-    events = events.loc[events.ne("truncated_pa")]
-    if not events.empty:
-        st.caption("Recorded terminal events on pitches in this cell (not all plate appearances).")
-        event_table = events.value_counts().rename_axis("Event").reset_index(name="Count")
-        event_table["Event"] = (
-            event_table["Event"].str.replace("_", " ", regex=False).str.capitalize()
-        )
-        st.dataframe(event_table, hide_index=True, width="stretch")
+    with st.expander("Terminal events"):
+        events = selected.events.dropna()
+        events = events.loc[events.ne("truncated_pa")]
+        if events.empty:
+            st.caption("No terminal events recorded in this cell.")
+        else:
+            st.caption(
+                "Recorded terminal events on pitches in this cell, not all plate appearances."
+            )
+            event_table = events.value_counts().rename_axis("Event").reset_index(name="Count")
+            event_table["Event"] = (
+                event_table["Event"].str.replace("_", " ", regex=False).str.capitalize()
+            )
+            st.dataframe(event_table, hide_index=True, width="stretch")
     with st.expander("Pitch records"):
         st.dataframe(selected[COLUMNS].head(500), hide_index=True, width="stretch")
         st.download_button(
@@ -235,36 +320,30 @@ def zone_detail(frame, cell, label):
         )
 
 
-def show_pitch_intelligence(roster):
-    st.title("Pitch intelligence")
-    st.caption(
-        "Location, pitch quality and batter response across levels. Catcher’s perspective; vertical location normalized to each recorded strike zone."
-    )
-    target = st.session_state.pop("pitch_target", None)
-    if target:
-        st.session_state.pitch_season = target[1]
-        st.session_state.pop("pitch_player", None)
-    a, b = st.columns([1, 2])
-    season = a.selectbox(
-        "Triple-A season", sorted(roster.season.unique(), reverse=True), key="pitch_season"
-    )
-    mode = b.radio("MLB comparison season", ["Following season", "Same season"], horizontal=True)
-    year = int(season) + (mode == "Following season")
-    cohort = roster.loc[roster.season.eq(season)].sort_values("name")
-    options = {f"{r.name} ({r.player_id})": int(r.player_id) for r in cohort.itertuples()}
-    names = ["All study hitters"] + list(options)
-    if target:
-        st.session_state.pitch_player = next(
-            (k for k, v in options.items() if v == target[0]), names[0]
+def show_pitch_intelligence(roster, player_id=None, aaa_season=None, compact=False):
+    st.markdown('<div class="cu-section">AAA vs. MLB pitch locations</div>', unsafe_allow_html=True)
+    if player_id is None or aaa_season is None:
+        season = st.selectbox(
+            "Triple-A season", sorted(roster.season.unique(), reverse=True), key="pitch_season"
         )
-    if st.session_state.get("pitch_player") not in names:
-        st.session_state.pop("pitch_player", None)
-    player = st.selectbox("Hitter", names, key="pitch_player")
-    ids = (
-        tuple(sorted(set(options.values())))
-        if player == "All study hitters"
-        else (options[player],)
-    )
+        cohort = roster.loc[roster.season.eq(season)].sort_values("name")
+        options = {f"{r.name} ({r.player_id})": int(r.player_id) for r in cohort.itertuples()}
+        player = st.selectbox("Hitter", list(options), key="pitch_player")
+        ids = (options[player],)
+    else:
+        season = int(aaa_season)
+        player = int(player_id)
+        ids = (player,)
+    st.caption("Select a square on either map to compare outcomes in that region.")
+    with st.expander("Season, measure & handedness"):
+        controls = st.columns(2)
+        mode = controls[0].selectbox("MLB season", ["Following season", "Same season"])
+        metric_label = controls[1].selectbox(
+            "Map measure", ["Pitch frequency", "Average velocity", "Whiff rate"]
+        )
+        stance = controls[0].selectbox("Batter stance", ["All", "L", "R"])
+        hand = controls[1].selectbox("Pitcher hand", ["All", "L", "R"])
+    year = int(season) + (mode == "Following season")
     root = Path("data/shared/pitches")
     paths = [root / f"aaa_{season}.csv.gz", root / f"mlb_{year}.csv.gz"]
     frames = []
@@ -279,16 +358,9 @@ def show_pitch_intelligence(roster):
         st.error(f"Cannot read pitch snapshot: {e}")
         return
     types = sorted(set(pd.concat([f.pitch_type for f in frames]).dropna().astype(str)))
-    a, b, c = st.columns(3)
-    pitch_types = a.multiselect(
-        "Pitch types",
-        types,
-        default=[],
-        format_func=pitch_name,
-        help="Leave empty to include all recorded pitch types.",
+    pitch_types = st.multiselect(
+        "Pitch types", types, default=[], format_func=pitch_name, placeholder="All pitch types"
     )
-    stance = b.selectbox("Batter stance", ["All", "L", "R"])
-    hand = c.selectbox("Pitcher hand", ["All", "L", "R"])
     loc = []
     for f in frames:
         if pitch_types:
@@ -299,17 +371,8 @@ def show_pitch_intelligence(roster):
             f = f.loc[f.p_throws.eq(hand)]
         loc.append(locate(f))
     labels = [f"AAA {season}", f"MLB {year}"]
-    for label, (f, n) in zip(labels, loc, strict=False):
-        st.caption(
-            f"{label}: {len(f):,} located eligible pitches / {n:,} eligible recorded pitches"
-            + (" · no matching records" if not n else "")
-        )
-    st.caption(
-        "Both levels use the selected Triple-A study hitters; the MLB sample includes only those with recorded MLB pitches. This is descriptive, not a matched causal comparison."
-    )
-    metric_label = st.radio(
-        "Map measure", ["Pitch frequency", "Average velocity", "Whiff rate"], horizontal=True
-    )
+    if not loc[1][1]:
+        st.caption("No matching MLB pitches for these filters.")
     metric = {
         "Pitch frequency": "frequency",
         "Average velocity": "velocity",
@@ -334,35 +397,55 @@ def show_pitch_intelligence(roster):
         st.session_state.zone_cell = 12
         st.session_state.zone_seen = {}
     selected = st.session_state.zone_cell
-    cols = st.columns(2)
-    for i, (col, summary, label) in enumerate(zip(cols, summaries, labels, strict=False)):
-        with col:
-            event = st.altair_chart(
-                chart(summary, metric, domain, label, selected),
-                width="stretch",
-                on_select="rerun",
-                selection_mode=["location"],
-                key=f"zone_map_{i}_{context}",
+    with st.container(key="pitch_maps"):
+        cols = st.columns(2, gap="medium")
+        for i, (col, summary, label) in enumerate(zip(cols, summaries, labels, strict=True)):
+            with col:
+                event = st.altair_chart(
+                    chart(summary, metric, domain, label, selected),
+                    width="content",
+                    on_select="rerun",
+                    selection_mode=["location"],
+                    key=f"zone_map_{i}_{context}",
+                )
+                points = event.selection.get("location", [])
+                if points and points != st.session_state.zone_seen.get(i):
+                    st.session_state.zone_seen[i] = points
+                    st.session_state.zone_cell = int(points[-1]["cell"])
+                    st.rerun()
+    unit = {
+        "frequency": "Pitch share (%)",
+        "velocity": "Velocity (mph)",
+        "whiff_rate": "Whiff (%)",
+    }[metric]
+    swatches = "".join(
+        f'<i style="background:{c}"></i>'
+        for c in ["#08244c", "#377ad5", "#f1f3f7", "#f47878", "#c71631"]
+    )
+    st.markdown(
+        f'<div class="cu-legend"><b>{unit}</b><span>{domain[0]:.1f}</span><div class="cu-swatches">{swatches}</div><span>{domain[1]:.1f}</span><span class="cu-legend-na"><i></i> No data</span></div>',
+        unsafe_allow_html=True,
+    )
+    selected_panel(loc, labels, selected)
+    with st.expander("Inspect location & map definitions"):
+        choice = st.selectbox(
+            "Inspect location (keyboard accessible)",
+            list(range(25)),
+            index=selected,
+            format_func=lambda v: f"{Y_NAMES[v // 5]} · {X_NAMES[v % 5]}",
+            key=f"zone_choice_{context}_{selected}",
+        )
+        if choice != selected:
+            st.session_state.zone_cell = choice
+            st.rerun()
+        for label, (f, n) in zip(labels, loc, strict=True):
+            st.caption(
+                f"{label}: {len(f):,} located eligible pitches / {n:,} eligible recorded pitches"
             )
-            points = event.selection.get("location", [])
-            if points and points != st.session_state.zone_seen.get(i):
-                st.session_state.zone_seen[i] = points
-                st.session_state.zone_cell = int(points[-1]["cell"])
-                st.rerun()
-    st.caption(
-        "Click a cell on either map. The inner 3 × 3 grid is the plate-width strike-zone reference; outer cells include all locations beyond its edges. Cell sizes are schematic, not physical distances. Frequency is share of located eligible pitches; whiff rate is misses per swing."
-    )
-    selected = st.selectbox(
-        "Inspect location (keyboard accessible)",
-        list(range(25)),
-        index=st.session_state.zone_cell,
-        format_func=lambda v: f"{Y_NAMES[v // 5]} · {X_NAMES[v % 5]}",
-        key=f"zone_choice_{context}_{st.session_state.zone_cell}",
-    )
-    if selected != st.session_state.zone_cell:
-        st.session_state.zone_cell = selected
-        st.rerun()
-    st.subheader(f"Location detail — {Y_NAMES[selected // 5]} / {X_NAMES[selected % 5]}")
-    for col, (f, _), label in zip(st.columns(2), loc, labels, strict=False):
-        with col:
-            zone_detail(f, selected, label)
+        st.caption(
+            "Catcher perspective. The inner 3 × 3 is the plate-width reference. Outer bins extend indefinitely; equal display cells are schematic. Vertical height is (plate_z − sz_bot)/(sz_top − sz_bot). BA uses recognized terminal at-bat events in the selected cell, excluding walks and sacrifices; wOBA uses recorded positive denominators and weights. Whiff% is misses per swing. These conditional zone results are not overall player rates. Small samples may be unstable."
+        )
+    with st.expander("Pitch outcomes and records"):
+        for col, (f, _), label in zip(st.columns(2), loc, labels, strict=True):
+            with col:
+                zone_detail(f, selected, label)

@@ -203,5 +203,6 @@ def test_page_shows_comparisons_and_review_sequences():
     assert not app.table
     app.date_input[0].set_value(date(2024, 4, 26)).run()
     assert not app.exception and len(app.expander) == 3
-    app.button(key="footer_home").click().run()
-    assert not app.exception and app.session_state["site_page"] == "Home"
+    app.button(key="nav_Players").click().run()
+    assert not app.exception
+    assert app.selectbox(key="selected_player").value

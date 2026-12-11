@@ -382,9 +382,8 @@ def test_independent_csv_reference_matches_judge_ui():
         if event and event != "truncated_pa":
             completed.append((key, sequence, event))
     assert len(completed) == 123
-    app = AppTest.from_file(folder / "app.py", default_timeout=30)
-    app.session_state["site_page"] = "What Changed?"
-    app.run()
+    app = AppTest.from_file(folder / "app.py", default_timeout=30).run()
+    app.button(key="nav_What Changed?").click().run()
     assert not app.exception
     batting = app.table[0].value.set_index("Measure")
     table = app.table[1].value.set_index(["Pitch family", "Measure"])

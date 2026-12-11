@@ -49,7 +49,8 @@ def season_totals(payload):
             if row.get("sport", {}).get("id") == MLB:
                 by_year.setdefault(int(row["season"]), []).append(row)
         totals[group] = {
-            year: rows[0]["stat"] if len(rows) == 1
+            year: rows[0]["stat"]
+            if len(rows) == 1
             else next((row["stat"] for row in rows if row.get("numTeams", 0) > 1), {})
             for year, rows in by_year.items()
         }
@@ -88,12 +89,16 @@ def show_stat_group(history, season, group):
     if group == "hitting":
         st.caption("OPS adds on-base percentage and slugging percentage.")
     else:
-        st.caption("ERA is earned runs allowed per nine innings. Innings ending in .1 or .2 count one or two outs.")
+        st.caption(
+            "ERA is earned runs allowed per nine innings. Innings ending in .1 or .2 count one or two outs."
+        )
 
-    st.table(pd.DataFrame(
-        [(label, display_stat(current.get(stat), style)) for stat, label, style in rules],
-        columns=["Statistic", str(season)],
-    ).set_index("Statistic"))
+    st.table(
+        pd.DataFrame(
+            [(label, display_stat(current.get(stat), style)) for stat, label, style in rules],
+            columns=["Statistic", str(season)],
+        ).set_index("Statistic")
+    )
     trend = pd.DataFrame(
         [(year, row.get(key)) for year, row in sorted(history.items())],
         columns=["Season", metric],
@@ -113,7 +118,8 @@ def show_mlb_players():
     try:
         with st.spinner("Loading the MLB player list…"):
             players = {
-                player["id"]: player for year in reversed(roster_years)
+                player["id"]: player
+                for year in reversed(roster_years)
                 for player in mlb_data(f"sports/{MLB}/players", season=year).get("people", [])
                 if player.get("active") and player.get("fullName")
             }
@@ -134,8 +140,12 @@ def show_mlb_players():
     }
     name_counts = Counter(names.values())
     player_id = st.selectbox(
-        "Search by player name", sorted(names, key=lambda pid: (names[pid], pid)), index=None,
-        format_func=lambda pid: f"{names[pid]} ({pid})" if name_counts[names[pid]] > 1 else names[pid],
+        "Search by player name",
+        sorted(names, key=lambda pid: (names[pid], pid)),
+        index=None,
+        format_func=lambda pid: (
+            f"{names[pid]} ({pid})" if name_counts[names[pid]] > 1 else names[pid]
+        ),
         placeholder="Try Aaron Judge, Shohei Ohtani, or Juan Soto",
         key="mlb_player",
     )
@@ -144,10 +154,15 @@ def show_mlb_players():
     st.header(names[player_id])
     try:
         with st.spinner("Loading regular-season stats…"):
-            history = season_totals(mlb_data(
-                f"people/{player_id}/stats", stats="yearByYear", group="hitting,pitching",
-                sportIds=MLB, gameType="R",
-            ))
+            history = season_totals(
+                mlb_data(
+                    f"people/{player_id}/stats",
+                    stats="yearByYear",
+                    group="hitting,pitching",
+                    sportIds=MLB,
+                    gameType="R",
+                )
+            )
     except (URLError, TimeoutError, ValueError):
         st.error("This player’s MLB statistics could not be reached. Try again in a moment.")
         return

@@ -103,7 +103,7 @@ python3.13 -m venv .venv
 .venv/bin/python -m streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit and select **What Changed?** in the top navigation. The checkout provides the pitch records at `data/shared/pitches/mlb_2024.csv.gz` and the same-day game order at `validation/references/what_changed_judge_2024_game_order.csv`. The website’s Home page also uses `data/shared/processed/hitter_seasons.csv`. The demo requires no additional downloads, generated features, or teammate branches.
+Open the local URL printed by Streamlit and select **What Changed?** in the top navigation. The checkout provides the pitch records at `data/shared/pitches/mlb_2024.csv.gz` and the same-day game order at `validation/references/what_changed_judge_2024_game_order.csv`. The website’s Players page also uses `data/shared/processed/hitter_seasons.csv`. The demo requires no additional downloads, generated features, or teammate branches.
 
 The demo opens on April 26, 2024 and compares Aaron Judge’s last 50 completed MLB plate appearances through that date with the preceding 50. Change **Compare through** to explore another stretch. July 31, 2024 demonstrates the “no clear explanation” outcome. Expand the example plate appearances to see their recorded pitch sequences.
 
